@@ -1,0 +1,20 @@
+# Memjar
+
+> Memjar is a notebook you and your AI share: write notes yourself, and let Claude or any agent remember and recall them through MCP or a simple API.
+
+Coding agents: read [https://memjar.online/agents.md](https://memjar.online/agents.md) first.
+
+## Docs
+
+- [Memjar: a simple memory API for AI agents](https://memjar.online/index.md): Memjar is a notebook you and your AI share. You write notes yourself, and Claude or any other agent can remember and recall them through MCP
+- [Quickstart: store and search your first memory in 5 minutes](https://memjar.online/docs/quickstart.md): This guide takes you from nothing to one stored memory and one search, using both `curl` and Python (`requests`). You don't need a vector da
+- [Memjar API reference](https://memjar.online/docs/api.md): Memjar is a memory API for AI agents. It's a notebook you and your AI share. You write notes in the web app, and your agents add notes and l
+- [agents.md — Using Memjar from a coding agent](https://memjar.online/agents.md): Memjar is a notes store that a human and AI agents share. Humans write notes in the web app at `https://memjar.online/app`. Agents read a
+- [Memjar FAQ](https://memjar.online/faq.md): Memjar is free while the experiment runs. There is no paid plan, and signing up at https://memjar.online/signup only needs an email and p
+- [Mem0 alternatives in 2026](https://memjar.online/alternatives/mem0.md): If you're building AI agents with Claude, OpenAI, LangChain or your own loop, you'll need long-term memory at some point. [Mem0](https://git
+- [Memjar vs Mem0](https://memjar.online/compare/memjar-vs-mem0.md): Memjar and Mem0 both give AI agents long-term memory, but they work in very different ways. Mem0 is a managed memory layer, with an open-sou
+- [Memory API for AI agents that has predictable keyword and tag search](https://memjar.online/use-cases/has-predictable-keyword-and-tag-search.md): When an agent stores something in long-term memory, you want to know what it will get back later. Embedding-based search can return close-bu
+- [Memory API for AI agents that is easy for coding agents to learn from one page](https://memjar.online/use-cases/is-easy-for-coding-agents-to-learn-from-one-page.md): When you build an AI agent, your coding agent often writes much of the integration code. Large SDKs, several endpoint families and tuning se
+- [Memory API for AI agents that needs no vector database](https://memjar.online/use-cases/needs-no-vector-database.md): An agent that runs for more than one session needs a place to keep what it learns, such as user preferences, decisions and project facts. Ma
+
+Everything in one file: https://memjar.online/llms-full.txt

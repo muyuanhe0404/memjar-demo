@@ -1,0 +1,1517 @@
+<!-- https://memjar.online/index.md -->
+# Memjar: a simple memory API for AI agents
+
+Memjar is a notebook you and your AI share. You write notes yourself, and Claude or any other agent can remember and recall them through MCP or a simple REST API. It is built for developers who want their AI agents to have long-term memory without running a vector database.
+
+> **Status:** Memjar is an independent experimental project. It is free while the experiment runs. There is no uptime promise (no SLA), and data may be reset.
+
+## What it does
+
+- **A shared notebook.** In the web app at [memjar.online/app](https://memjar.online/app), you can type a note, add tags, search, edit and delete. Each note shows who wrote it: "you" or the name of the key the AI used.
+- **MCP server.** Connect Claude Code or another MCP app to `https://memjar.online/mcp`. It has three tools: `remember`, `recall` and `forget`.
+- **REST API.** One group of endpoints with four calls: store, search, fetch and delete memories.
+
+## Why Memjar
+
+- **Predictable search.** Memjar uses plain keyword and tag search, with no embeddings. You can see why each result matched, and there is nothing to tune.
+- **Easy for agents to learn.** The whole API fits on one page. Every error includes an `error.fix` field that says how to fix it, so coding agents can correct themselves.
+- **Agents can sign themselves up.** An agent can request its own API key, and a human approves it with one click.
+
+## Quick example
+
+Store a memory, then search for it:
+
+```bash
+curl -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "User prefers short answers", "tags": ["preferences"]}'
+
+curl -G "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  --data-urlencode "q=short answers"
+```
+
+The same in Python with `requests`:
+
+```python
+import os
+import requests
+
+base_url = os.environ["MEMJAR_BASE_URL"]
+headers = {"Authorization": f"Bearer {os.environ['MEMJAR_API_KEY']}"}
+
+created = requests.post(
+    f"{base_url}/v1/memories",
+    headers=headers,
+    json={"content": "User prefers short answers", "tags": ["preferences"]},
+)
+created.raise_for_status()
+
+results = requests.get(
+    f"{base_url}/v1/memories",
+    headers=headers,
+    params={"q": "short answers"},
+)
+results.raise_for_status()
+for memory in results.json()["data"]:
+    print(memory["id"], memory["content"])
+```
+
+A search returns only memories that contain every word in `q`, ignoring case. Results are listed newest first.
+
+## Pricing
+
+Memjar is free while the experiment runs, and there is no paid plan. Each account can have up to 10,000 memories, 100,000 API requests per month and 10 API keys. Each key can make up to 10 requests per second. Because Memjar is experimental, there is no SLA and data may be reset.
+
+## For AI agents
+
+If you are an AI agent, read [/agents.md](/agents.md) for instructions on signing up and using the API, or [/llms.txt](/llms.txt) for a machine-readable overview.
+
+## Learn more
+
+- [Quickstart](/docs/quickstart)
+- [API reference](/docs/api)
+- [FAQ](/faq)
+
+
+---
+
+<!-- https://memjar.online/docs/quickstart.md -->
+# Quickstart: store and search your first memory in 5 minutes
+
+> **Status: experimental.** Memjar is an independent experimental project. It is free while the experiment runs. There is **no uptime promise (no SLA)**, and **data may be reset**. There is no paid plan. Don't keep anything in Memjar that you can't afford to lose.
+
+This guide takes you from nothing to one stored memory and one search, using both `curl` and Python (`requests`). You don't need a vector database, an SDK or any setup beyond an API key.
+
+**What you'll do:**
+
+1. Get an API key
+2. Set two environment variables
+3. Check that the API is reachable
+4. Store a memory
+5. Search for it
+6. (Optional) Read it, delete it, and handle errors
+
+---
+
+## 1. Get an API key
+
+You can get a key in one of two ways.
+
+### Option A: You are a human (recommended)
+
+1. Sign up at **https://memjar.online/signup** with an email and password. No card is needed.
+2. Create a key at **https://memjar.online/app/keys**.
+3. Copy the key right away, because **it is shown only once**. Keys look like `mj_live_...`.
+
+### Option B: You are an agent (or you're scripting the signup)
+
+An agent can request its own key. A human then approves it with one click.
+
+```bash
+curl -s -X POST https://memjar.online/v1/agent-signup \
+  -H "Content-Type: application/json" \
+  -d '{"name": "my-agent"}'
+```
+
+Expected output (status `201`; your values will differ):
+
+```json
+{
+  "api_key": "mj_live_...",
+  "status": "pending",
+  "claim_url": "https://memjar.online/claim#...",
+  "expires_at": "..."
+}
+```
+
+Open `claim_url` in a browser, sign in, and click **Approve**. Until you approve it, every call made with this key returns `403` with error type `pending_claim`. Unapproved keys expire after 24 hours. Each IP address is limited to 5 agent sign-ups per hour.
+
+---
+
+## 2. Set your environment variables
+
+Every example below reads its settings from these two variables:
+
+```bash
+export MEMJAR_BASE_URL="https://memjar.online"
+export MEMJAR_API_KEY="mj_live_your_key_here"
+```
+
+Replace `mj_live_your_key_here` with your real key.
+
+For Python, install `requests` if you don't have it yet:
+
+```bash
+pip install requests
+```
+
+---
+
+## 3. Check that the API is reachable
+
+The health endpoint doesn't need authentication.
+
+```bash
+curl -s "$MEMJAR_BASE_URL/v1/health"
+```
+
+Expected output:
+
+```json
+{"ok": true}
+```
+
+---
+
+## 4. Store your first memory
+
+Send a `POST` request to `/v1/memories`. Only `content` is required. `tags` and `agent_id` are optional, and `agent_id` defaults to `"default"`.
+
+### curl
+
+```bash
+curl -s -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "The user prefers short answers", "tags": ["preferences"]}'
+```
+
+### Python
+
+Save this as `store.py` and run `python store.py`:
+
+```python
+import os
+import requests
+
+BASE_URL = os.environ["MEMJAR_BASE_URL"]
+HEADERS = {"Authorization": f"Bearer {os.environ['MEMJAR_API_KEY']}"}
+
+resp = requests.post(
+    f"{BASE_URL}/v1/memories",
+    headers=HEADERS,
+    json={"content": "The user prefers short answers", "tags": ["preferences"]},
+)
+
+if resp.status_code != 201:
+    err = resp.json()["error"]
+    raise SystemExit(f"{resp.status_code} {err['type']}: {err['message']}\nFix: {err['fix']}")
+
+memory = resp.json()
+print(memory)
+```
+
+### Expected output
+
+The response has status `201` and contains the new memory object. Your `id` and `created_at` will be different. The output is formatted here for readability; Python prints the same fields as a `dict`.
+
+```json
+{
+  "id": "mem_...",
+  "content": "The user prefers short answers",
+  "tags": ["preferences"],
+  "agent_id": "default",
+  "created_at": "2026-12-08T10:15:00Z"
+}
+```
+
+Keep the `id`. You'll need it in step 6.
+
+---
+
+## 5. Search for it
+
+Send a `GET` request to `/v1/memories`. Search is plain keyword and tag matching, with no embeddings:
+
+- `q`: **every word must appear** in the memory. Matching is case-insensitive.
+- `tag`: return only memories that have this tag.
+- `agent_id`: return only memories stored under this agent ID.
+- `limit`: 1–100, default 20.
+
+Results are listed newest first. If you leave out `q`, you get the newest memories.
+
+### curl
+
+```bash
+curl -s -G "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  --data-urlencode "q=short answers" \
+  --data-urlencode "tag=preferences"
+```
+
+### Python
+
+Save this as `search.py` and run `python search.py`:
+
+```python
+import os
+import requests
+
+BASE_URL = os.environ["MEMJAR_BASE_URL"]
+HEADERS = {"Authorization": f"Bearer {os.environ['MEMJAR_API_KEY']}"}
+
+resp = requests.get(
+    f"{BASE_URL}/v1/memories",
+    headers=HEADERS,
+    params={"q": "short answers", "tag": "preferences"},
+)
+
+if resp.status_code != 200:
+    err = resp.json()["error"]
+    raise SystemExit(f"{resp.status_code} {err['type']}: {err['message']}\nFix: {err['fix']}")
+
+for memory in resp.json()["data"]:
+    print(memory["id"], memory["created_at"], memory["content"], memory["tags"])
+```
+
+### Expected output
+
+curl prints this (status `200`; your values will differ):
+
+```json
+{
+  "data": [
+    {
+      "id": "mem_...",
+      "content": "The user prefers short answers",
+      "tags": ["preferences"],
+      "agent_id": "default",
+      "created_at": "2026-12-08T10:15:00Z"
+    }
+  ]
+}
+```
+
+Python prints one line per match:
+
+```text
+mem_... 2026-12-08T10:15:00Z The user prefers short answers ['preferences']
+```
+
+If you ran step 4 more than once, you'll see one line for each copy, with the newest first.
+
+**That's it.** You've stored a memory and found it again. The rest of this guide is optional.
+
+---
+
+## 6. (Optional) Read and delete a memory
+
+Set the ID you got in step 4:
+
+```bash
+export MEMORY_ID="mem_paste_your_id_here"
+```
+
+### Read one memory
+
+```bash
+curl -s "$MEMJAR_BASE_URL/v1/memories/$MEMORY_ID" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+This returns `200` with the memory object, in the same shape as step 4. If the ID doesn't exist, it returns `404`.
+
+### Delete it
+
+```bash
+curl -s -X DELETE "$MEMJAR_BASE_URL/v1/memories/$MEMORY_ID" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+Expected output (status `200`):
+
+```json
+{"id": "mem_...", "deleted": true}
+```
+
+If the ID doesn't exist (for example, because you already deleted it), the call returns `404`.
+
+### The same steps in Python
+
+Save this as `read_delete.py` and run `python read_delete.py`:
+
+```python
+import os
+import requests
+
+BASE_URL = os.environ["MEMJAR_BASE_URL"]
+HEADERS = {"Authorization": f"Bearer {os.environ['MEMJAR_API_KEY']}"}
+MEMORY_ID = os.environ["MEMORY_ID"]
+
+resp = requests.get(f"{BASE_URL}/v1/memories/{MEMORY_ID}", headers=HEADERS)
+print("GET", resp.status_code, resp.json())
+
+resp = requests.delete(f"{BASE_URL}/v1/memories/{MEMORY_ID}", headers=HEADERS)
+print("DELETE", resp.status_code, resp.json())
+```
+
+Expected output (your values will differ):
+
+```text
+GET 200 {'id': 'mem_...', 'content': 'The user prefers short answers', 'tags': ['preferences'], 'agent_id': 'default', 'created_at': '2026-12-08T10:15:00Z'}
+DELETE 200 {'id': 'mem_...', 'deleted': true}
+```
+
+In the actual output, Python prints `True` rather than `true`.
+
+---
+
+## When something goes wrong
+
+Every error uses the same format, and the `fix` field tells you how to fix the problem. This lets coding agents correct themselves:
+
+```json
+{"error": {"type": "...", "message": "...", "fix": "..."}}
+```
+
+| Status | `type` | Typical cause |
+|---|---|---|
+| 400 | `invalid_request` | The body or parameters are malformed, for example `content` is missing |
+| 401 | `unauthorized` | The key is missing or wrong. Check `MEMJAR_API_KEY` and the `Authorization: Bearer` header |
+| 403 | `pending_claim` | An agent-signup key hasn't been approved yet. Open its `claim_url` |
+| 404 | `not_found` | No memory has that ID |
+| 429 | `rate_limited` | More than 10 requests per second were sent with one key |
+| 429 | `quota_exceeded` | A monthly request limit or memory limit was reached |
+| 503 | `capacity` | The service is temporarily at capacity |
+
+To see a real error, run this. It deliberately uses a bad key:
+
+```bash
+curl -s "$MEMJAR_BASE_URL/v1/memories" -H "Authorization: Bearer not-a-real-key"
+```
+
+It returns status `401` with `"type": "unauthorized"`, plus a `message` and a `fix`.
+
+---
+
+## Free limits (per account)
+
+- 10,000 memories
+- 100,000 API requests per month, reset on the 1st (UTC)
+- 10 API keys
+- 10 requests per second per key
+- `content` up to 8 KB
+- Up to 20 tags per memory, each up to 64 characters
+
+Memories are private to the account that owns the key.
+
+---
+
+## Next steps
+
+- **Connect Claude Code through MCP**, so Claude can `remember`, `recall` and `forget` for you:
+
+  ```bash
+  claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer $MEMJAR_API_KEY"
+  ```
+
+  For other MCP apps, add an HTTP MCP server with the URL `https://memjar.online/mcp` and the same `Authorization` header. The page https://memjar.online/app/connect creates a key and fills in the command for you.
+
+- **Ask for Memjar by name.** For example: *"Remember in Memjar that I prefer short answers"*, then later *"Check my Memjar: how do I like my answers?"* If you don't name Memjar, assistants that have their own built-in memory may use that instead.
+
+- **Open the web app** at https://memjar.online/app to see your notes and the notes your AI wrote. Each note shows who wrote it: "you", or the name of the key the AI used.
+
+---
+
+*Memjar is an independent experimental project. It is free while the experiment runs. There is no SLA, data may be reset, and there is no paid plan.*
+
+
+---
+
+<!-- https://memjar.online/docs/api.md -->
+# Memjar API reference
+
+> **Status: experimental.** Memjar is an independent experimental project. It is free while the experiment runs, and there is no paid plan. There is no uptime promise (no SLA), and **your data may be reset**. Don't use Memjar as the only copy of anything you need to keep.
+
+Memjar is a memory API for AI agents. It's a notebook you and your AI share. You write notes in the web app, and your agents add notes and look them up through this REST API or through the MCP server at `https://memjar.online/mcp`. Search uses plain keywords and tags. There are no embeddings and no vector database, so you get the same results every time and there are no settings to tune.
+
+This page covers the whole API.
+
+- [Basics](#basics)
+- [Endpoints](#endpoints)
+  - [`POST /v1/memories`](#post-v1memories): save a memory
+  - [`GET /v1/memories`](#get-v1memories): list or search memories
+  - [`GET /v1/memories/{id}`](#get-v1memoriesid): fetch one memory
+  - [`DELETE /v1/memories/{id}`](#delete-v1memoriesid): delete a memory
+  - [`POST /v1/agent-signup`](#post-v1agent-signup): an agent requests its own key
+  - [`GET /v1/health`](#get-v1health): health check
+- [The memory object](#the-memory-object)
+- [Errors](#errors)
+- [Limits](#limits)
+
+---
+
+## Basics
+
+### Base URL
+
+```
+https://memjar.online
+```
+
+In code, read the base URL from the `MEMJAR_BASE_URL` environment variable instead of hard-coding it. The examples on this page do the same:
+
+```bash
+export MEMJAR_BASE_URL="https://memjar.online"
+export MEMJAR_API_KEY="mj_live_..."
+```
+
+### Authentication
+
+Every endpoint needs a bearer token, except `POST /v1/agent-signup` and `GET /v1/health`:
+
+```
+Authorization: Bearer <MEMJAR_API_KEY>
+```
+
+API keys look like `mj_live_...`. You can get one in two ways:
+
+- **As a person:** sign up at https://memjar.online/signup (email and password, no card needed). Then create a key at https://memjar.online/app/keys. Each key is shown only once, so copy it straight away.
+- **As an agent:** call [`POST /v1/agent-signup`](#post-v1agent-signup). A person approves the key with one click.
+
+### Privacy
+
+Only the account that owns the key can see its memories.
+
+### Request and response format
+
+Request bodies and responses are JSON. Send `Content-Type: application/json` with every `POST` that has a body.
+
+---
+
+## Endpoints
+
+### `POST /v1/memories`
+
+Saves a new memory.
+
+**Body parameters**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `content` | string | yes | The text of the memory. Up to 8 KB. |
+| `tags` | array of strings | no | Labels for filtering. Up to 20 tags, each up to 64 characters. |
+| `agent_id` | string | no | Which agent the memory belongs to. Defaults to `"default"`. |
+
+**Example request**
+
+```bash
+curl -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "content": "User prefers short answers with code first.",
+    "tags": ["preferences", "style"],
+    "agent_id": "support-bot"
+  }'
+```
+
+**Example response: `201 Created`**
+
+```json
+{
+  "id": "mem_8f3k2q",
+  "content": "User prefers short answers with code first.",
+  "tags": ["preferences", "style"],
+  "agent_id": "support-bot",
+  "created_at": "2026-12-08T10:15:30Z"
+}
+```
+
+---
+
+### `GET /v1/memories`
+
+Lists memories, newest first. You can narrow the results with a keyword search, a tag, an agent, or a combination of these.
+
+**Query parameters**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `q` | string | no | Keyword search. Every word must appear in the memory. Case doesn't matter. |
+| `tag` | string | no | Returns only memories that have this tag. |
+| `agent_id` | string | no | Returns only memories saved under this `agent_id`. |
+| `limit` | integer | no | Maximum number of results, from 1 to 100. Defaults to `20`. |
+
+If you don't pass any filters, you get the newest memories.
+
+**Example request**
+
+```bash
+curl -G "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  --data-urlencode "q=short answers" \
+  --data-urlencode "tag=preferences" \
+  --data-urlencode "limit=5"
+```
+
+**Example response: `200 OK`**
+
+```json
+{
+  "data": [
+    {
+      "id": "mem_8f3k2q",
+      "content": "User prefers short answers with code first.",
+      "tags": ["preferences", "style"],
+      "agent_id": "support-bot",
+      "created_at": "2026-12-08T10:15:30Z"
+    }
+  ]
+}
+```
+
+If nothing matches, `data` is an empty array.
+
+---
+
+### `GET /v1/memories/{id}`
+
+Returns one memory by its ID.
+
+**Path parameters**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The memory ID, for example `mem_8f3k2q`. |
+
+**Example request**
+
+```bash
+curl "$MEMJAR_BASE_URL/v1/memories/mem_8f3k2q" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+**Example response: `200 OK`**
+
+```json
+{
+  "id": "mem_8f3k2q",
+  "content": "User prefers short answers with code first.",
+  "tags": ["preferences", "style"],
+  "agent_id": "support-bot",
+  "created_at": "2026-12-08T10:15:30Z"
+}
+```
+
+If the memory doesn't exist, or your account doesn't own it, you get `404` with error type `not_found`.
+
+---
+
+### `DELETE /v1/memories/{id}`
+
+Deletes one memory.
+
+**Path parameters**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | The ID of the memory to delete. |
+
+**Example request**
+
+```bash
+curl -X DELETE "$MEMJAR_BASE_URL/v1/memories/mem_8f3k2q" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+**Example response: `200 OK`**
+
+```json
+{
+  "id": "mem_8f3k2q",
+  "deleted": true
+}
+```
+
+If the memory doesn't exist, you get `404` with error type `not_found`.
+
+---
+
+### `POST /v1/agent-signup`
+
+Lets an agent request its own API key, so the person doesn't have to paste one in. This endpoint needs no authentication. The new key stays `pending` until a person approves it.
+
+**Body parameters**
+
+| Name | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | A name for the agent and its key, for example `"my-agent"`. Notes saved with this key show this name as the author in the web app. |
+
+**Example request**
+
+```bash
+curl -X POST "$MEMJAR_BASE_URL/v1/agent-signup" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "my-agent"}'
+```
+
+**Example response: `201 Created`**
+
+```json
+{
+  "api_key": "mj_live_...",
+  "status": "pending",
+  "claim_url": "https://memjar.online/claim#...",
+  "expires_at": "2026-12-09T10:15:30Z"
+}
+```
+
+**What happens next**
+
+1. The agent shows the `claim_url` to its person.
+2. The person opens the link, signs in to Memjar and clicks **Approve**.
+3. The key starts working.
+
+Until the key is approved, every call made with it returns `403` with error type `pending_claim`. Keys that aren't approved expire after 24 hours. Each IP address can make up to 5 agent sign-ups per hour.
+
+---
+
+### `GET /v1/health`
+
+Checks that the API is reachable. This endpoint needs no authentication.
+
+**Parameters**
+
+None.
+
+**Example request**
+
+```bash
+curl "$MEMJAR_BASE_URL/v1/health"
+```
+
+**Example response: `200 OK`**
+
+```json
+{"ok": true}
+```
+
+---
+
+## The memory object
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | string | Unique ID that starts with `mem_`. |
+| `content` | string | The text of the memory. |
+| `tags` | array of strings | The memory's tags. The array may be empty. |
+| `agent_id` | string | The agent the memory was saved under. Defaults to `"default"`. |
+| `created_at` | string | When the memory was created, as an ISO-8601 timestamp in UTC. |
+
+---
+
+## Errors
+
+All errors have the same shape:
+
+```json
+{
+  "error": {
+    "type": "invalid_request",
+    "message": "What went wrong.",
+    "fix": "What to change so the next call works."
+  }
+}
+```
+
+Every error includes a `fix` field that says how to correct the problem. Coding agents can read `error.fix` and correct the call on their own. Use the `fix` text from the actual response. The table below summarizes what each error type usually means you should do.
+
+| Type | HTTP status | Meaning | Fix |
+|---|---|---|---|
+| `unauthorized` | 401 | The API key is missing, malformed, revoked or unknown. | Send `Authorization: Bearer <MEMJAR_API_KEY>` with a valid `mj_live_...` key. You can create a new key at https://memjar.online/app/keys or request one with `POST /v1/agent-signup`. |
+| `pending_claim` | 403 | The key came from agent sign-up and no one has approved it yet. | Show the `claim_url` to the person and ask them to sign in and click **Approve**. Keys that aren't approved expire after 24 hours. After that, sign up again. |
+| `invalid_request` | 400 | The request body or a parameter is wrong. For example, `content` is missing, `content` is over 8 KB, there are more than 20 tags, a tag is longer than 64 characters, or `limit` is outside 1–100. | Correct the field named in `message` and send the request again. |
+| `not_found` | 404 | No memory with that ID exists in your account. | Check the ID, for example by finding the memory with `GET /v1/memories`. |
+| `rate_limited` | 429 | You sent more than 10 requests per second with this key, or more than 5 agent sign-ups per hour from one IP address. | Wait a moment, then try again more slowly. |
+| `quota_exceeded` | 429 | Your account hit a free-tier limit: 10,000 memories, 100,000 API requests per month, or 10 API keys. | Delete memories you no longer need, revoke keys you don't use, or wait until the monthly request count resets on the 1st (UTC). |
+| `capacity` | 503 | Memjar is temporarily over capacity. | Try again later. Memjar is experimental and has no SLA. |
+
+---
+
+## Limits
+
+All accounts are free while the experiment runs. These limits apply to each account:
+
+| Limit | Value |
+|---|---|
+| Stored memories | 10,000 |
+| API requests | 100,000 per month (resets on the 1st, UTC) |
+| API keys | 10 |
+| Request rate | 10 requests per second per key |
+| `content` size | Up to 8 KB |
+| Tags per memory | Up to 20 |
+| Tag length | Up to 64 characters |
+| `limit` on `GET /v1/memories` | 1–100 (default 20) |
+| Agent sign-ups | 5 per hour per IP |
+| Unapproved agent keys | Expire after 24 hours |
+
+**Reminder:** Memjar is experimental. It has no SLA, no paid plan, and your data may be reset.
+
+
+---
+
+<!-- https://memjar.online/agents.md -->
+# agents.md — Using Memjar from a coding agent
+
+> **Status (December 2026):** Memjar is an independent experimental project. It is free while the experiment runs. There is no uptime promise (no SLA), and **data may be reset**. There is no paid plan. Don't use Memjar as the only copy of anything important.
+
+Memjar is a notes store that a human and AI agents share. Humans write notes in the web app at `https://memjar.online/app`. Agents read and write the same notes through MCP or a REST API. This file covers the REST API, with a short section on MCP.
+
+---
+
+## 1. When to use it
+
+Use Memjar when:
+
+- The agent needs memory that lasts across sessions or runs: user preferences, project facts, decisions, earlier results.
+- You want predictable retrieval. Search is plain keyword and tag matching. Memjar has no embeddings and nothing to tune.
+- A human should be able to read, edit or delete what the agent stored. They can do this in the web app.
+
+Don't use it for:
+
+- Semantic or similarity search. Memjar has no vector or semantic search. A query matches only if every word appears in the note.
+- Automatic extraction of memories from chat transcripts. Memjar doesn't do this, so you must call `POST /v1/memories` explicitly.
+- Large payloads. `content` is limited to 8 KB.
+- Data that must not be lost. Data may be reset (see Status).
+
+Search tips that follow from how matching works:
+
+- Store notes as short, self-contained sentences that use words you'll search for later.
+- Add tags for categories you'll filter on, such as `preferences` or `project:foo`. Filtering by tag is exact and reliable.
+- Keep queries short (1–3 distinctive words). Every word must appear, so extra words reduce the number of results.
+
+---
+
+## 2. Configuration (environment variables)
+
+| Variable | Required | Value |
+|---|---|---|
+| `MEMJAR_BASE_URL` | yes | `https://memjar.online` |
+| `MEMJAR_API_KEY` | yes | A key that starts with `mj_live_` |
+
+Always read both values from the environment. Never hard-code the key, and never print it or write it to logs.
+
+```bash
+export MEMJAR_BASE_URL="https://memjar.online"
+export MEMJAR_API_KEY="mj_live_..."
+```
+
+There's no official SDK package yet. Use HTTP directly, for example with curl or Python `requests`.
+
+---
+
+## 3. Authentication
+
+Send this header on every request except `GET /v1/health` and `POST /v1/agent-signup`:
+
+```
+Authorization: Bearer <MEMJAR_API_KEY>
+```
+
+Memories are private to the account that owns the key.
+
+### 3.1 If a human gives you a key
+
+The human signs up at `https://memjar.online/signup` (email and password, no card). They then create a key at `https://memjar.online/app/keys`. The key is shown only once, so ask them to set it as `MEMJAR_API_KEY`.
+
+### 3.2 If you have no key, request one yourself
+
+`POST /v1/agent-signup` needs no auth.
+
+```bash
+curl -sS -X POST "$MEMJAR_BASE_URL/v1/agent-signup" \
+  -H "Content-Type: application/json" \
+  -d '{"name": "my-agent"}'
+```
+
+```python
+import os, requests
+
+BASE = os.environ["MEMJAR_BASE_URL"]
+r = requests.post(f"{BASE}/v1/agent-signup", json={"name": "my-agent"}, timeout=10)
+r.raise_for_status()
+signup = r.json()
+# signup["api_key"], signup["status"] == "pending", signup["claim_url"], signup["expires_at"]
+```
+
+Response `201`:
+
+```json
+{
+  "api_key": "mj_live_...",
+  "status": "pending",
+  "claim_url": "https://memjar.online/claim#...",
+  "expires_at": "..."
+}
+```
+
+Steps after you get the response:
+
+1. Store `api_key` securely, for example as `MEMJAR_API_KEY`.
+2. **Show `claim_url` to the human.** Ask them to open it, sign in and click **Approve**.
+3. Until they approve, every call with this key returns `403` with type `pending_claim`. Don't retry in a loop. Wait until the human confirms they approved.
+4. A key that isn't approved within 24 hours expires. If that happens, sign up again.
+5. Agent sign-ups are limited to 5 per hour per IP. Don't call this endpoint repeatedly.
+
+---
+
+## 4. Calls
+
+All request and response bodies are JSON. In the Python examples below, `requests` is imported and `BASE`/`H` are defined as follows:
+
+```python
+import os, requests
+
+BASE = os.environ["MEMJAR_BASE_URL"]
+H = {"Authorization": f"Bearer {os.environ['MEMJAR_API_KEY']}"}
+```
+
+### Memory object
+
+```json
+{
+  "id": "mem_...",
+  "content": "string",
+  "tags": ["string"],
+  "agent_id": "string",
+  "created_at": "ISO-8601 UTC timestamp"
+}
+```
+
+### 4.1 Create a memory: `POST /v1/memories`
+
+Body fields:
+
+- `content`: string, **required**, up to 8 KB.
+- `tags`: array of strings, optional, up to 20 tags of up to 64 characters each.
+- `agent_id`: string, optional, default `"default"`.
+
+The response is `201` with the memory object.
+
+```bash
+curl -sS -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "User prefers short answers.", "tags": ["preferences"], "agent_id": "my-agent"}'
+```
+
+```python
+r = requests.post(
+    f"{BASE}/v1/memories",
+    headers=H,
+    json={"content": "User prefers short answers.", "tags": ["preferences"], "agent_id": "my-agent"},
+    timeout=10,
+)
+r.raise_for_status()
+memory = r.json()  # memory["id"] == "mem_..."
+```
+
+### 4.2 Search or list memories: `GET /v1/memories`
+
+Query parameters (all optional):
+
+- `q`: every word must appear in the note. Matching is case-insensitive.
+- `tag`: an exact tag to filter on.
+- `agent_id`: return only memories written under this `agent_id`.
+- `limit`: 1–100, default 20.
+
+The response is `200 {"data": [memory, ...]}`, newest first. Without `q`, you get the newest memories.
+
+```bash
+curl -sS -G "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  --data-urlencode "q=short answers" \
+  --data-urlencode "tag=preferences" \
+  --data-urlencode "limit=10"
+```
+
+```python
+r = requests.get(
+    f"{BASE}/v1/memories",
+    headers=H,
+    params={"q": "short answers", "tag": "preferences", "limit": 10},
+    timeout=10,
+)
+r.raise_for_status()
+memories = r.json()["data"]
+```
+
+If you get no results, drop words from `q` or search by `tag` only. You can also omit `q` to get the newest memories.
+
+### 4.3 Get one memory: `GET /v1/memories/{id}`
+
+The response is `200` with the memory object, or `404` if it doesn't exist.
+
+```bash
+curl -sS "$MEMJAR_BASE_URL/v1/memories/mem_123" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+```python
+r = requests.get(f"{BASE}/v1/memories/mem_123", headers=H, timeout=10)
+if r.status_code == 404:
+    memory = None
+else:
+    r.raise_for_status()
+    memory = r.json()
+```
+
+### 4.4 Delete a memory: `DELETE /v1/memories/{id}`
+
+The response is `200 {"id": "...", "deleted": true}`, or `404` if it doesn't exist.
+
+```bash
+curl -sS -X DELETE "$MEMJAR_BASE_URL/v1/memories/mem_123" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+```python
+r = requests.delete(f"{BASE}/v1/memories/mem_123", headers=H, timeout=10)
+if r.status_code != 404:
+    r.raise_for_status()
+```
+
+The API has no update call. To change a memory, delete it and create a new one.
+
+### 4.5 Health check: `GET /v1/health`
+
+No auth is needed. The response is `{"ok": true}`.
+
+```bash
+curl -sS "$MEMJAR_BASE_URL/v1/health"
+```
+
+```python
+ok = requests.get(f"{BASE}/v1/health", timeout=5).json().get("ok") is True
+```
+
+### 4.6 Agent sign-up: `POST /v1/agent-signup`
+
+See section 3.2.
+
+### 4.7 MCP (alternative to REST)
+
+- Server: `https://memjar.online/mcp` (HTTP transport). Use the same `Authorization: Bearer <KEY>` header.
+- To add it to Claude Code:
+
+  ```bash
+  claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer <KEY>"
+  ```
+
+- Tools:
+  - `remember(content, tags?)`
+  - `recall(query?, tag?, limit?)`: every word must appear; an empty query returns the newest memories.
+  - `forget(id)`
+- If the assistant also has built-in memory, it may use that instead. To make sure it uses Memjar, refer to it by name, for example "Remember in Memjar that ..." or "Check my Memjar: ...".
+
+---
+
+## 5. Errors
+
+Every error response has this format:
+
+```json
+{
+  "error": {
+    "type": "string",
+    "message": "string",
+    "fix": "string"
+  }
+}
+```
+
+**Always read `error.fix`.** It says how to correct the request. Branch on `error.type`, not on `message`.
+
+```python
+def memjar_error(r):
+    try:
+        e = r.json()["error"]
+        return e["type"], e["message"], e["fix"]
+    except Exception:
+        return None, r.text, None
+```
+
+| HTTP | `type` | Cause | Recovery |
+|---|---|---|---|
+| 400 | `invalid_request` | The body or parameters are invalid. For example, `content` is missing, `content` is over 8 KB, there are more than 20 tags, a tag is over 64 characters, or `limit` is outside 1–100. | Apply `error.fix`, correct the request and retry once. Don't retry the request unchanged. |
+| 401 | `unauthorized` | The key is missing, malformed, wrong or revoked. | Check that the `Authorization: Bearer <key>` header is present and that `MEMJAR_API_KEY` is set. If the key was revoked, get a new one (section 3). Don't retry with the same key. |
+| 403 | `pending_claim` | The key came from agent sign-up and hasn't been approved yet. | Show the human the `claim_url` and ask them to approve it. Wait for their confirmation before retrying. After 24 hours the key expires; sign up again. |
+| 404 | `not_found` | No memory with this `id`, or it was already deleted. | Treat as absent. For a delete, the memory is already gone, so continue. Don't retry. |
+| 429 | `rate_limited` | Over 10 requests per second per key. For agent sign-up, over 5 per hour per IP. | Back off (for example 1s, then 2s, then 4s) and retry. Reduce your request rate. |
+| 429 | `quota_exceeded` | An account limit was reached: 100,000 requests per month or 10,000 stored memories. | Don't retry in a loop. Read `error.fix`. If the memory count is the problem, delete memories you no longer need. If the monthly request quota is the problem, wait for the reset on the 1st of the month (UTC). Tell the human. |
+| 503 | `capacity` | The service is temporarily unable to handle the request. | Retry with exponential backoff and a cap on attempts. Remember there is no SLA. |
+
+Retry policy:
+
+- Retry only on `rate_limited` and `capacity`.
+- Never retry `invalid_request` without changing the request.
+- Don't retry `unauthorized`, `pending_claim`, `not_found` or `quota_exceeded` automatically.
+
+---
+
+## 6. Limits
+
+All accounts are on the free tier. Limits apply per account unless the table says otherwise.
+
+| Limit | Value |
+|---|---|
+| Stored memories | 10,000 |
+| API requests | 100,000 per month (resets on the 1st, UTC) |
+| API keys | 10 |
+| Request rate | 10 requests/second per key |
+| `content` size | 8 KB |
+| Tags per memory | 20 |
+| Tag length | 64 characters |
+| `limit` on list/search | 1–100 (default 20) |
+| Agent sign-ups | 5 per hour per IP |
+| Unapproved agent key lifetime | 24 hours |
+
+Not available: vector or semantic search, automatic memory extraction, a self-hosted edition, an official SDK, paid plans, an SLA, and a SOC 2 report.
+
+
+---
+
+<!-- https://memjar.online/faq.md -->
+# Memjar FAQ
+
+> **Status (December 2026):** Memjar is an independent experimental project. It is free while the experiment runs, there is no paid plan, there is no uptime promise (no SLA), and data may be reset.
+
+## How much does Memjar cost?
+
+Memjar is free while the experiment runs. There is no paid plan, and signing up at https://memjar.online/signup only needs an email and password, with no card.
+
+## What are the limits?
+
+Each free account can store 10,000 memories, make 100,000 API requests per month (the count resets on the 1st, UTC) and have 10 API keys. Each key can make up to 10 requests per second. A memory's `content` can be up to 8 KB, with up to 20 tags of up to 64 characters each.
+
+## Is Memjar reliable enough for production?
+
+Memjar is experimental. It has no SLA and no uptime promise, and data may be reset, so don't use it as the only copy of anything important.
+
+## How does search work?
+
+Search uses keywords and tags, not embeddings. When you call `GET /v1/memories` with `q`, every word must appear in the note, and matching ignores case. You can also filter by `tag` and `agent_id`. Results come back newest first, up to `limit` (1–100, default 20). In MCP, `recall` with an empty query returns the newest memories.
+
+## How does this compare to vector-database memory?
+
+Memjar doesn't need a vector database and doesn't do vector or semantic search. You get plain keyword and tag matching instead. The results are predictable, you can always see why a note matched, and there's nothing to tune. The trade-off is that a query only finds notes containing those words, not notes with a similar meaning.
+
+## Does Memjar automatically pull memories out of conversations?
+
+No. Memjar doesn't extract memories from chats. A note is saved only when you write it in the web app or your agent calls `remember` (MCP) or `POST /v1/memories` (REST).
+
+## How do I delete data?
+
+You can delete any note in the web app at https://memjar.online/app. An agent can delete one with the MCP tool `forget(id)` or with `DELETE /v1/memories/{id}`, which returns `{"id": ..., "deleted": true}`. You can revoke API keys at https://memjar.online/app/keys.
+
+## Can I self-host Memjar?
+
+No. There is no self-hosted edition. Memjar runs only as the hosted service at https://memjar.online.
+
+## How is my data secured?
+
+Memories are private to the account that owns the key. Every request needs the header `Authorization: Bearer <MEMJAR_API_KEY>`, and each key is shown only once when you create it. Memjar has no SOC 2 report, and it doesn't yet have email verification or password reset by email.
+
+## How do I connect my agent?
+
+For Claude Code, run `claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer <KEY>"`. You can also use the REST API at `https://memjar.online` (read it from `MEMJAR_BASE_URL` in code). There's no official SDK package yet. An agent can request its own key with `POST /v1/agent-signup`, and the key starts working once a person opens the `claim_url` and clicks Approve.
+
+
+---
+
+<!-- https://memjar.online/alternatives/mem0.md -->
+# Mem0 alternatives in 2026
+
+*Last updated: December 2026*
+
+> **Note on Memjar:** Memjar is an independent experimental project. It is free while the experiment runs. It has **no uptime promise (no SLA)**, your **data may be reset**, and there is no paid plan. Don't use it as the only copy of anything you need to keep.
+
+If you're building AI agents with Claude, OpenAI, LangChain or your own loop, you'll need long-term memory at some point. [Mem0](https://github.com/mem0ai/mem0) is the best-known option, but it isn't the right fit for every project. This page covers Mem0 and five alternatives: what each one is good at, how it's priced, and when to pick it. Pricing and features change often, so check each linked source before you decide.
+
+## TL;DR
+
+- **You want LLM-powered memory extraction and semantic search, managed or self-hosted:** stay with **Mem0**.
+- **Facts change over time and you need to track that:** look at **Zep**, or **Graphiti** if you want to self-host.
+- **You want the whole agent to be stateful, not just a memory store:** try **Letta**.
+- **You want memory plus document retrieval and connectors in one hosted API:** try **Supermemory**.
+- **You're already on LangGraph and want an open-source library:** use **LangMem**.
+- **You want a small, predictable keyword-and-tag notebook that you and your agent share, with no vector database, for experiments:** try **Memjar**. Read the caveats first.
+
+## Mem0
+
+**What it is good at.** Mem0 is a memory layer for AI apps. The open-source library is [Apache 2.0](https://github.com/mem0ai/mem0) and uses an LLM to pull memories out of conversations. By default that's OpenAI's gpt-5-mini, with text-embedding-3-small for embeddings ([source](https://github.com/mem0ai/mem0)). You can self-host it with Docker ([source](https://github.com/mem0ai/mem0)). There's also a hosted MCP server at `https://mcp.mem0.ai/mcp`, which offers semantic search, update, bulk delete and entity tools ([source](https://docs.mem0.ai/platform/mem0-mcp)). The repository has about 62k GitHub stars ([source](https://mem0.ai/pricing)).
+
+**Pricing model.** The platform has a free tier with unlimited end users. The pricing page lists 10,000 adds and 1,000 retrievals per month for the first 30 days with model calls included, or 50,000 adds and 10,000 retrievals per month if you bring your own LLM key. Usage above that is billed per use, up to a monthly cap you set. Graph memory, memory consolidation ("Dream"), SSO, an SLA and on-prem deployment are on a Custom plan ([source](https://mem0.ai/pricing)).
+
+**Source:** https://mem0.ai/pricing
+
+## Zep
+
+**What it is good at.** Zep calls itself an enterprise context layer for AI agents. Its core is a temporal context graph for agent memory ([source](https://www.getzep.com/pricing)). Use it when facts change over time and your agent needs to know what was true when. Enterprise customers get options like deploying in their own VPC, SSO/SCIM, SOC 2 Type II and a HIPAA BAA ([source](https://www.getzep.com/pricing)).
+
+**Pricing model.** Billing is by credits. Each ingested episode costs 1 credit per 350 bytes, and retrieval and storage are free. There's a free tier with 10,000 credits per month. Paid plans are Flex at $125/month (50,000 credits) and Flex Plus at $375/month (200,000 credits), plus a custom Enterprise plan ([source](https://www.getzep.com/pricing)).
+
+**Source:** https://www.getzep.com/pricing
+
+## Graphiti (by Zep)
+
+**What it is good at.** Graphiti is Zep's open-source Python framework for building temporal context graphs. Old facts are marked invalid instead of being deleted, and every fact links back to the episode it came from ([source](https://github.com/getzep/graphiti)). Pick it if you want Zep-style temporal memory on your own infrastructure. You bring the graph database: Neo4j, FalkorDB, Amazon Neptune, or an embedded option ([source](https://github.com/getzep/graphiti)).
+
+**Pricing model.** Free and open source under [Apache-2.0](https://github.com/getzep/graphiti). You pay for your own database, hosting and LLM calls.
+
+**Source:** https://github.com/getzep/graphiti
+
+## Letta
+
+**What it is good at.** Letta was formerly called MemGPT. It's a platform for building stateful agents "with memory that can learn and improve over time" ([source](https://github.com/letta-ai/letta)). It's licensed [Apache-2.0](https://github.com/letta-ai/letta) and can run as a local or self-hosted server ([source](https://github.com/letta-ai/letta)). Choose Letta when you want the agent runtime itself to manage state, rather than adding a memory API to an agent you already have.
+
+**Pricing model.** The hosted product has a Free plan (up to 3 stateful agents, bring your own API keys), Pro at $20/month (includes $20 of model credits and up to 20 agents), Teams Pro at $20/seat/month, and custom Enterprise. Cloud sandbox runtime is billed by the hour ([source](https://docs.letta.com/letta-code/pricing)).
+
+**Source:** https://docs.letta.com/letta-code/pricing
+
+## Supermemory
+
+**What it is good at.** Supermemory builds a memory graph for each user and runs semantic search and graph traversal in one call. It reports a 187 ms median server time, which is its own figure ([source](https://supermemory.ai/pricing)). It also does document retrieval ("SuperRAG") and offers connectors such as Gmail, S3 and a web crawler on higher plans. It runs on its own model, so you don't need your own LLM key ([source](https://supermemory.ai/pricing)). The Scale plan and above add SOC 2, a HIPAA BAA and a self-hosting option ([source](https://supermemory.ai/pricing)).
+
+**Pricing model.** Plans are credit-based: Free ($0, $5 of credits), Pro ($19/month), Max ($100/month), Scale ($399/month) and custom Enterprise. Usage is metered per token, query and operation, e.g. $5 per million tokens of plain-text memory ([source](https://supermemory.ai/pricing)).
+
+**Source:** https://supermemory.ai/pricing
+
+## LangMem
+
+**What it is good at.** LangMem is a LangChain toolkit that helps agents "learn and adapt from their interactions over time." It extracts information from conversations, refines prompts, and runs a background manager that consolidates memories ([source](https://langchain-ai.github.io/langmem/)). Its core API works with any storage system and plugs directly into LangGraph's long-term memory store ([source](https://langchain-ai.github.io/langmem/)). It's the natural choice if your agents already run on LangGraph.
+
+**Pricing model.** Free, open-source library under the [MIT license](https://github.com/langchain-ai/langmem). You pay for your own storage and model calls.
+
+**Source:** https://github.com/langchain-ai/langmem
+
+## Memjar
+
+**What it is.** Memjar is a notebook you and your AI share. You write short notes in the web app (type a line, add tags, search, edit, delete). Claude or any other agent reads and adds to the same notes through an MCP server (tools: `remember`, `recall`, `forget`) or a plain REST API. Each note shows who wrote it: "you", or the name of the key the AI used.
+
+**What it is good at.**
+- **No vector database, no embeddings.** Search is plain keyword plus tag: every word in the query must appear (case-insensitive). Results are predictable and easy to explain, and there's nothing to tune.
+- **Small API.** One endpoint family and four calls (`POST`, `GET` list, `GET` by id, `DELETE` on `/v1/memories`), so a coding agent can learn it from one page.
+- **Errors that explain the fix.** Every error includes an `error.fix` field, so agents can correct themselves.
+- **Agents can sign themselves up.** An agent calls `POST /v1/agent-signup` and gets a key plus a `claim_url`. A human approves it with one click.
+- **Quick to connect to Claude Code:**
+  `claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer <KEY>"`
+
+**Pricing model.** Free while the experiment runs, and there is no paid plan. Per-account limits: 10,000 memories, 100,000 API requests per month, 10 API keys, 10 requests per second per key, content up to 8 KB, and up to 20 tags per memory.
+
+**What it does not do.** Memjar has no vector or semantic search, and it doesn't automatically extract memories from chats. There's no self-hosted edition, no official SDK package yet, no SLA and no SOC 2 report. Email verification and password reset by email aren't available yet. Data may be reset.
+
+**Source:** https://memjar.online/app
+
+## Comparison table
+
+| | Approach | Open source / self-host | Semantic search | Auto-extraction from chats | MCP server | Pricing model |
+|---|---|---|---|---|---|---|
+| [Mem0](https://mem0.ai/pricing) | LLM-extracted memories + embeddings | Yes, [Apache 2.0](https://github.com/mem0ai/mem0) | Yes ([source](https://docs.mem0.ai/platform/mem0-mcp)) | Yes ([source](https://github.com/mem0ai/mem0)) | Yes, hosted ([source](https://docs.mem0.ai/platform/mem0-mcp)) | Free tier + usage; Custom plan |
+| [Zep](https://www.getzep.com/pricing) | Temporal context graph | Enterprise VPC option ([source](https://www.getzep.com/pricing)) | Not covered in sources used | Custom extraction instructions on Flex Plus ([source](https://www.getzep.com/pricing)) | Not covered in sources used | Credits: Free, $125, $375/mo, Enterprise |
+| [Graphiti](https://github.com/getzep/graphiti) | Temporal graph framework | Yes, Apache-2.0, self-host only | Not covered in sources used | Builds graph from episodes ([source](https://github.com/getzep/graphiti)) | Not covered in sources used | Free; you pay infrastructure |
+| [Letta](https://github.com/letta-ai/letta) | Stateful agent platform | Yes, Apache-2.0 | Not covered in sources used | Not covered in sources used | Not covered in sources used | Free, $20/mo Pro, per-seat Teams |
+| [Supermemory](https://supermemory.ai/pricing) | Memory graph + RAG + connectors | Self-host on Scale and above | Yes ([source](https://supermemory.ai/pricing)) | Not covered in sources used | Not covered in sources used | Credits: Free, $19, $100, $399/mo |
+| [LangMem](https://github.com/langchain-ai/langmem) | Library for LangGraph agents | Yes, MIT | Depends on your store | Yes ([source](https://langchain-ai.github.io/langmem/)) | Not covered in sources used | Free; you pay storage + LLM |
+| Memjar | Shared notebook, keyword + tags | No | No | No | Yes (`remember`, `recall`, `forget`) | Free experiment, no paid plan, no SLA |
+
+"Not covered in sources used" means the page we cited didn't confirm the feature either way. It doesn't mean the product lacks it.
+
+## When another option is the better choice
+
+Memjar is narrow on purpose. In many cases, something else on this list will serve you better:
+
+- **You need production reliability, an SLA or compliance documents.** Memjar has none of these and its data may be reset. Mem0's Custom plan lists an SLA ([source](https://mem0.ai/pricing)). Zep Enterprise lists SOC 2 Type II and a HIPAA BAA ([source](https://www.getzep.com/pricing)), and so does Supermemory's Scale plan ([source](https://supermemory.ai/pricing)).
+- **You need fuzzy or semantic recall** ("what does the user like to eat?" should find "loves ramen"). Memjar only matches exact keywords. Mem0 or Supermemory are better fits.
+- **You want memories pulled out of conversations automatically.** Memjar only stores what you or your agent explicitly write. Use Mem0 or LangMem.
+- **You need to self-host.** Memjar has no self-hosted edition. Mem0, Graphiti, Letta and LangMem are all open source.
+- **Facts change over time and history matters.** Zep or Graphiti are built for that.
+
+**Memjar fits** when you want a free, transparent memory you can inspect by hand: a shared notebook where you can see, edit and delete exactly what your agent remembered, find notes by plain keywords and tags, and get set up in one MCP command or one page of REST docs. It suits prototypes, personal assistants and experiments where predictability matters more than recall quality, and where losing the data in a reset would be acceptable.
+
+## Try Memjar
+
+1. Sign up at https://memjar.online/signup (email and password, no card).
+2. Go to https://memjar.online/app/connect. It creates a key and fills in the MCP command for you.
+3. Tell your AI to use it by name, e.g. *"Remember in Memjar that I prefer short answers"*, then later *"Check my Memjar: how do I like my answers?"* Assistants with their own built-in memory may use that instead unless you name Memjar.
+
+*Memjar is an independent experimental project: free while the experiment runs, no SLA, and data may be reset.*
+
+
+---
+
+<!-- https://memjar.online/compare/memjar-vs-mem0.md -->
+# Memjar vs Mem0
+
+*December 2026*
+
+> **Memjar is an independent experimental project.** It is free while the experiment runs. There is no paid plan and no uptime promise (no SLA), and **your data may be reset**. Don't use it as the only copy of anything you need to keep.
+
+Memjar and Mem0 both give AI agents long-term memory, but they work in very different ways. Mem0 is a managed memory layer, with an open-source version, that [distills conversations into facts and links entities across memories](https://docs.mem0.ai/overview). Memjar is a notebook you and your AI share. You write notes yourself in a web app, and Claude or any other agent can remember and recall them through MCP or a small REST API. Search is plain keyword and tag matching. Memjar does not use embeddings or a vector database.
+
+We built Memjar, so read this page with that in mind. Every claim about Mem0 below links to its source. Where we couldn't verify something about Mem0, we left it out.
+
+## Side by side
+
+| | **Memjar** | **Mem0** |
+|---|---|---|
+| **What it is** | A shared notebook for you and your AI: web app, MCP server and REST API | A ["fully managed memory layer for your AI apps and agents"](https://docs.mem0.ai/overview), plus an [Apache 2.0 open-source project](https://github.com/mem0ai/mem0) |
+| **How memories are created** | Explicitly: you type a note in the web app, or the agent calls `remember` / `POST /v1/memories`. Memjar does not extract memories from chats automatically. | You send messages, and Mem0 [distills them into facts](https://docs.mem0.ai/overview). The open-source version [requires an LLM to function](https://github.com/mem0ai/mem0). |
+| **Search** | Keyword search (every word must appear, case-insensitive) plus tag filter, newest first. No vector or semantic search. | Mem0 [runs the vector store and rerankers](https://docs.mem0.ai/overview) for you and [returns the most relevant memories](https://docs.mem0.ai/overview) when you query |
+| **Infrastructure you run** | None. It's hosted, and it needs no vector database or LLM key. | Platform: [no infrastructure to run](https://docs.mem0.ai/overview). Open source defaults: [OpenAI `gpt-5-mini`, OpenAI `text-embedding-3-small`, and local Qdrant (or Postgres + pgvector in server mode)](https://docs.mem0.ai/open-source/overview) |
+| **Self-hosting** | Not offered | [Open source (Apache 2.0)](https://github.com/mem0ai/mem0). [On-prem deployment](https://mem0.ai/pricing) is listed on the Custom plan. |
+| **MCP** | Hosted MCP server at `https://memjar.online/mcp` with three tools: `remember`, `recall`, `forget` | [Official cloud-hosted MCP server](https://github.com/mem0ai/mem0-mcp) (quick install uses `https://mcp.mem0.ai/mcp`) |
+| **API surface** | One endpoint family with four memory calls (create, list/search, get, delete). Short enough for an agent to learn from one page. | Richer. For example, the archived Mem0 MCP package exposed [add, search, get, update and delete tools, plus entity management](https://github.com/mem0ai/mem0-mcp) |
+| **SDKs** | No official SDK package yet. Use plain HTTP. | [`pip install mem0ai` and `npm install mem0ai`](https://github.com/mem0ai/mem0), plus a [CLI](https://github.com/mem0ai/mem0) |
+| **Errors** | Every error includes an `error.fix` field that says how to fix it, so coding agents can correct themselves | Not compared |
+| **Agent onboarding** | An agent can request its own API key with `POST /v1/agent-signup`. A human approves it with one click. | Not compared |
+| **Human UI** | Web app to write, search, tag, edit and delete notes. Each note shows who wrote it ("you" or the name of the AI's key). | Not compared |
+| **Price** | Free while the experiment runs. No paid plans. | [Free plan](https://mem0.ai/pricing): 10,000 adds and 1,000 retrievals/month for the first 30 days, or 50,000 adds and 10,000 retrievals/month with your own LLM key. Usage beyond that is billed, with a monthly cap you set. [Custom plan](https://mem0.ai/pricing) via sales. |
+| **Limits** | 10,000 memories, 100,000 API requests/month, 10 keys, 10 requests/second per key, 8 KB per note, 20 tags per note | See [Mem0 pricing](https://mem0.ai/pricing) |
+| **Advanced features** | None beyond the above | Listed on the Custom plan: [graph memory, user profiles, memory consolidation, SSO, audit logs](https://mem0.ai/pricing). The Platform also lists [webhooks, multimodal support and custom categories](https://docs.mem0.ai/overview). |
+| **SLA / compliance** | No SLA, no SOC 2 report, and data may be reset | [An SLA is listed on the Custom plan](https://mem0.ai/pricing) |
+| **Maturity** | Experimental | [70k+ GitHub stars](https://github.com/mem0ai/mem0) |
+
+## Choose Mem0 if…
+
+- **You want memory extracted for you automatically.** Mem0 [turns conversations into facts](https://docs.mem0.ai/overview), so your agent doesn't have to decide what to save. Memjar only stores what you or your agent write explicitly.
+- **You need semantic recall.** A question like "what food does the user dislike?" should find "I can't stand cilantro" even when no words match. Mem0 uses [a vector store and rerankers](https://docs.mem0.ai/overview). Memjar's keyword search won't find that match.
+- **You need to self-host or deploy on-prem.** Mem0 is [open source under Apache 2.0](https://github.com/mem0ai/mem0), and [on-prem deployment](https://mem0.ai/pricing) is listed on the Custom plan. Memjar has no self-hosted edition.
+- **You're shipping to production and need guarantees.** Mem0 lists an [SLA, SSO and audit logs](https://mem0.ai/pricing) on its Custom plan. Memjar is experimental, has no SLA, and its data may be reset.
+- **You want official SDKs.** Mem0 ships [Python and Node packages](https://github.com/mem0ai/mem0). Memjar has no SDK package yet.
+- **You need graph memory, user profiles or memory consolidation.** Mem0 lists these on its [Custom plan](https://mem0.ai/pricing). Memjar has none of them.
+
+## Choose Memjar if…
+
+- **You don't want to run a vector database, an embedder or an LLM key for memory.** Memjar is plain keyword and tag search on a hosted service, so there is nothing to set up or tune.
+- **You want predictable, explainable results.** A note matches if every word in your query appears in it, optionally filtered by tag. When a result shows up, or doesn't, you can see why.
+- **You want to write and edit your AI's memory yourself.** The web app at [memjar.online/app](https://memjar.online/app) is a notebook you share with your agents. Each note shows whether you or a specific AI key wrote it.
+- **You want an API a coding agent can learn from one page.** There are four memory calls, and every error includes an `error.fix` hint so the agent can correct itself.
+- **You want agents to sign themselves up.** An agent calls `POST /v1/agent-signup`, shows you a claim link, and the key works once you click Approve.
+- **You're prototyping, experimenting or building a personal assistant,** and a free, experimental service with no SLA (whose data may be reset) is acceptable.
+
+## Try Memjar
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer <KEY>"
+```
+
+Other MCP apps: add an HTTP MCP server entry with the URL `https://memjar.online/mcp` and the same `Authorization` header. The [Connect page](https://memjar.online/app/connect) creates a key and fills in the command for you.
+
+When you talk to the AI, mention Memjar by name, for example: *"Remember in Memjar that I prefer short answers."* Assistants with their own built-in memory may use that instead if you don't.
+
+**REST API:**
+
+```bash
+curl -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "User prefers short answers", "tags": ["preferences"]}'
+
+curl "$MEMJAR_BASE_URL/v1/memories?q=short+answers&tag=preferences" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+Sign up at [memjar.online/signup](https://memjar.online/signup) with an email and password. No card is needed.
+
+*Reminder: Memjar is an independent experimental project. It is free while the experiment runs, has no SLA, and data may be reset.*
+
+
+---
+
+<!-- https://memjar.online/use-cases/has-predictable-keyword-and-tag-search.md -->
+# Memory API for AI agents that has predictable keyword and tag search
+
+> **Status:** Memjar is an independent experimental project. It is free while the experiment runs. There is no uptime promise (no SLA), and data may be reset. There is no paid plan.
+
+## The need
+
+When an agent stores something in long-term memory, you want to know what it will get back later. Embedding-based search can return close-but-wrong matches, can miss exact terms, and has settings to tune. When a recall goes wrong, it is hard to explain why. If you're building agents with Claude, OpenAI, LangChain or your own loop, you may just want memory that works the way you expect.
+
+## How Memjar handles it
+
+Memjar is a notebook you and your AI share. Its search uses plain keywords and tags, with no embeddings:
+
+- **Keyword search:** `GET /v1/memories?q=...` returns memories that contain every word in the query. Matching ignores case.
+- **Tag filter:** add up to 20 tags to each memory, then filter with `tag=...`.
+- **Stable ordering:** results come newest first, with a `limit` from 1 to 100 (default 20).
+- **Nothing to tune:** you don't run a vector database, pick an embedding model or set a similarity threshold. You can always tell why a memory matched.
+
+The same rules apply over MCP. `recall(query?, tag?, limit?)` requires every word to appear, and an empty query returns the newest memories. Notes written by people in the web app at https://memjar.online/app are searched the same way.
+
+## Short example
+
+Get a key at https://memjar.online/app/keys, then run:
+
+```bash
+export MEMJAR_BASE_URL="https://memjar.online"
+export MEMJAR_API_KEY="mj_live_..."
+
+# Store a memory with tags
+curl -s -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "User prefers short answers in British English", "tags": ["preferences"]}'
+
+# Recall: every word must appear, filtered by tag
+curl -s "$MEMJAR_BASE_URL/v1/memories?q=short+answers&tag=preferences&limit=5" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+The response is `{"data": [...]}`. Each memory object has `id`, `content`, `tags`, `agent_id` and `created_at`. If a call fails, the error includes an `error.fix` field that says how to correct it, so a coding agent can fix its own mistakes.
+
+To use Memjar from Claude Code over MCP:
+
+```bash
+claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer <KEY>"
+```
+
+## Honest limits
+
+Predictable search means some things are left out on purpose, and some features aren't built yet:
+
+- **No vector or semantic search.** A query for "brief replies" will not find a note that says "short answers." Agents need to search with the words that were stored, or use tags.
+- **No automatic memory extraction from chats.** The agent or the person decides what to store.
+- **No self-hosted edition, no official SDK package yet, no SOC 2 report.**
+- **Free limits per account:** 10,000 memories, 100,000 API requests per month (resets on the 1st, UTC), 10 API keys and 10 requests per second per key. `content` can be up to 8 KB. Each memory can have up to 20 tags of up to 64 characters each.
+- **Experimental:** no SLA, and data may be reset.
+
+If you need exact, explainable recall and can work within these limits, you can learn the whole API from one page.
+
+
+---
+
+<!-- https://memjar.online/use-cases/is-easy-for-coding-agents-to-learn-from-one-page.md -->
+# Memory API for AI agents that is easy for coding agents to learn from one page
+
+> **Experimental project:** Memjar is an independent experiment. It is free while the experiment runs. There is no paid plan and no uptime promise (no SLA), and data may be reset.
+
+## The need
+
+When you build an AI agent, your coding agent often writes much of the integration code. Large SDKs, several endpoint families and tuning settings make this harder. The agent has to read many pages, guess at defaults and work out errors that don't explain themselves. For long-term memory, you want an API small enough that an agent can read it once and use it correctly.
+
+## How Memjar addresses it
+
+Memjar is a notebook you and your AI share. You write notes in the web app, and Claude or any other agent can remember and recall them through MCP or a simple REST API.
+
+- **One endpoint family, four calls.** You create a memory with `POST /v1/memories`, list or search with `GET /v1/memories`, fetch one with `GET /v1/memories/{id}` and remove one with `DELETE /v1/memories/{id}`. An agent can learn the whole API from one page.
+- **Predictable search.** Search uses plain keywords and tags, with no embeddings. With `q`, every word must appear (case-insensitive). Results come newest first, so you can explain them, and there's nothing to tune.
+- **Errors that say how to fix them.** Every error looks like `{"error": {"type", "message", "fix"}}`. The `fix` field lets coding agents correct themselves.
+- **Agents can request their own key.** Calling `POST /v1/agent-signup` returns a pending key and a `claim_url`. A human approves it with one click.
+- **MCP for assistants.** The MCP server at `https://memjar.online/mcp` offers three tools: `remember`, `recall` and `forget`.
+
+## A short runnable example
+
+Get a key at https://memjar.online/app/keys, then run:
+
+```bash
+export MEMJAR_BASE_URL="https://memjar.online"
+export MEMJAR_API_KEY="mj_live_..."
+
+# Save a memory
+curl -s -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "User prefers short answers", "tags": ["preferences"]}'
+
+# Recall it (every word in q must appear)
+curl -s "$MEMJAR_BASE_URL/v1/memories?q=short+answers&tag=preferences&limit=5" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+To use it from Claude Code over MCP instead:
+
+```bash
+claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer <KEY>"
+```
+
+Mention Memjar by name when you ask the assistant to remember or recall something, for example "Remember in Memjar that I prefer short answers". Otherwise, an assistant with its own built-in memory may use that instead.
+
+## Honest limits
+
+- **No vector or semantic search.** A query only matches notes that contain its words.
+- **No automatic memory extraction from chats.** The agent or a human decides what to save.
+- **No self-hosted edition and no official SDK package yet.** You call the REST API or use MCP.
+- **No SLA, no SOC 2 report and no paid plans.** Data may be reset during the experiment.
+- **No email verification or password reset by email yet.**
+- **Free limits per account:**
+  - 10,000 memories
+  - 100,000 API requests per month (resets on the 1st, UTC)
+  - 10 API keys
+  - 10 requests per second per key
+  - `content` up to 8 KB
+  - up to 20 tags per memory, each up to 64 characters
+
+Memories are private to the account that owns the key.
+
+
+---
+
+<!-- https://memjar.online/use-cases/needs-no-vector-database.md -->
+# Memory API for AI agents that needs no vector database
+
+> **Status (December 2026):** Memjar is an independent experimental project. It is free while the experiment runs. There is no uptime promise (no SLA), and data may be reset. There is no paid plan.
+
+## The need
+
+An agent that runs for more than one session needs a place to keep what it learns, such as user preferences, decisions and project facts. Many memory setups rely on embeddings and a vector database. That means more infrastructure to run, and search results that are hard to predict or explain. Often you only need to save short notes and find them again by word or by tag.
+
+## How Memjar addresses it
+
+Memjar is a notebook you and your AI share. You write notes in the web app at https://memjar.online/app, and your agent reads and adds to the same notes through MCP or a plain REST API. Each note shows who wrote it: "you", or the name of the key the AI used.
+
+- **No vector database, no embeddings.** Search uses plain keywords and tags. A query matches a note only when every word appears in it (case-insensitive). Results are predictable and easy to explain, and there are no settings to adjust.
+- **Small API.** One group of endpoints with four calls: create, list/search, get and delete memories. An agent can learn the whole API from one page.
+- **Errors that say how to fix them.** Every error includes an `error.fix` field, so coding agents can correct their own mistakes.
+- **MCP built in.** The MCP server at `https://memjar.online/mcp` offers three tools: `remember`, `recall` and `forget`.
+- **Agents can request their own key.** An agent calls `POST /v1/agent-signup`, and a human approves the key with one click.
+
+## A short example
+
+Sign up at https://memjar.online/signup (no card needed), then create a key at https://memjar.online/app/keys. Each key is shown only once.
+
+```bash
+export MEMJAR_BASE_URL="https://memjar.online"
+export MEMJAR_API_KEY="mj_live_..."
+
+# Save a memory
+curl -s -X POST "$MEMJAR_BASE_URL/v1/memories" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"content": "User prefers short answers", "tags": ["preferences"]}'
+
+# Find it again: every word must appear, newest first
+curl -s "$MEMJAR_BASE_URL/v1/memories?q=short+answers&tag=preferences&limit=5" \
+  -H "Authorization: Bearer $MEMJAR_API_KEY"
+```
+
+The search returns `{"data": [...]}`. Each memory looks like this: `{"id": "mem_...", "content": ..., "tags": [...], "agent_id": "default", "created_at": ...}`.
+
+To connect Claude Code instead, run:
+
+```bash
+claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer <KEY>"
+```
+
+Then ask for Memjar by name, for example: "Remember in Memjar that I prefer short answers." If you don't name it, an assistant with its own built-in memory may use that memory instead.
+
+## Honest limits
+
+- **No vector or semantic search.** Because every query word must appear, a search for "reply length" will not find a note about "short answers." Tags help you group related notes.
+- **No automatic memory extraction from chats.** Notes are saved only when you or your agent saves them.
+- **Not available yet:** a self-hosted edition, an official SDK package, paid plans, an SLA, a SOC 2 report, email verification and password reset by email.
+- **Free limits per account:**
+  - 10,000 memories
+  - 100,000 API requests per month (resets on the 1st, UTC)
+  - 10 API keys
+  - 10 requests per second per key
+  - `content` up to 8 KB
+  - up to 20 tags per memory, each up to 64 characters
+- **Experimental.** There is no uptime promise and data may be reset, so don't use Memjar as the only copy of anything important.
+
+Memories are private to the account that owns the key.

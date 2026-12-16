@@ -1,0 +1,166 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>agents.md — Using Memjar from a coding agent · Memjar</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="description" content="Memjar is a notes store that a human and AI agents share. Humans write notes in the web app at `https://memjar.online/app`. Agents read and write the same notes through MCP or a REST API. This file">
+<link rel="canonical" href="/agents"><link rel="alternate" type="text/markdown" href="/agents.md">
+<style>
+:root{--bg:#fbfbf9;--ink:#15181d;--ink2:#555d68;--line:#e5e5e0;--acc:#0b6e4f;--code:#f1f1ec}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--ink:#e8eaed;--ink2:#a3abb5;--line:#2a2f36;--acc:#4fd1a1;--code:#1b1f24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{border-bottom:1px solid var(--line)}header .in,main,footer{max-width:780px;margin:0 auto;padding:0 20px}
+header .in{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding-block:14px}header .brand{font-weight:800;color:var(--ink);text-decoration:none;font-size:18px}
+header nav{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}header nav a{color:var(--ink2);text-decoration:none}header nav a:hover{color:var(--acc)}
+main{padding-block:28px 60px}h1{font-size:34px;line-height:1.2;margin:.2em 0 .5em}h2{margin-top:1.8em}a{color:var(--acc)}
+code{font:14px ui-monospace,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto}pre code{background:none;padding:0}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.banner{background:#fff4d6;color:#5c4200;font-size:14px;padding:8px 20px;text-align:center}@media (prefers-color-scheme:dark){.banner{background:#3a2e10;color:#f4dc9b}}
+blockquote{margin:0;padding:4px 16px;border-left:3px solid var(--acc);color:var(--ink2)}footer{color:var(--ink2);font-size:13px;padding-block:30px;border-top:1px solid var(--line)}
+</style></head><body>
+<header><div class="in"><a class="brand" href="/">Memjar</a><nav><a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API</a><a href="/agents.md">For agents</a><a href="/faq">FAQ</a><a href="/login">Sign in</a><a href="/signup">Sign up</a></nav></div></header>
+<div class="banner">Memjar is an independent experimental project. Free while it lasts; no uptime promise, and data may be reset.</div><main><h1 id="agents-md-using-memjar-from-a-coding-agent">agents.md — Using Memjar from a coding agent</h1>
+<blockquote><strong>Status (December 2026):</strong> Memjar is an independent experimental project. It is free while the experiment runs. There is no uptime promise (no SLA), and <strong>data may be reset</strong>. There is no paid plan. Don't use Memjar as the only copy of anything important.</blockquote>
+<p>Memjar is a notes store that a human and AI agents share. Humans write notes in the web app at <code>https://memjar.online/app</code>. Agents read and write the same notes through MCP or a REST API. This file covers the REST API, with a short section on MCP.</p>
+<p>---</p>
+<h2 id="1-when-to-use-it">1. When to use it</h2>
+<p>Use Memjar when:</p>
+<ul><li>The agent needs memory that lasts across sessions or runs: user preferences, project facts, decisions, earlier results.</li><li>You want predictable retrieval. Search is plain keyword and tag matching. Memjar has no embeddings and nothing to tune.</li><li>A human should be able to read, edit or delete what the agent stored. They can do this in the web app.</li></ul>
+<p>Don't use it for:</p>
+<ul><li>Semantic or similarity search. Memjar has no vector or semantic search. A query matches only if every word appears in the note.</li><li>Automatic extraction of memories from chat transcripts. Memjar doesn't do this, so you must call <code>POST /v1/memories</code> explicitly.</li><li>Large payloads. <code>content</code> is limited to 8 KB.</li><li>Data that must not be lost. Data may be reset (see Status).</li></ul>
+<p>Search tips that follow from how matching works:</p>
+<ul><li>Store notes as short, self-contained sentences that use words you'll search for later.</li><li>Add tags for categories you'll filter on, such as <code>preferences</code> or <code>project:foo</code>. Filtering by tag is exact and reliable.</li><li>Keep queries short (1–3 distinctive words). Every word must appear, so extra words reduce the number of results.</li></ul>
+<p>---</p>
+<h2 id="2-configuration-environment-variables">2. Configuration (environment variables)</h2>
+<div class="tw"><table><thead><tr><th>Variable</th><th>Required</th><th>Value</th></tr></thead><tbody><tr><td><code>MEMJAR_BASE_URL</code></td><td>yes</td><td><code>https://memjar.online</code></td></tr><tr><td><code>MEMJAR_API_KEY</code></td><td>yes</td><td>A key that starts with <code>mj_live_</code></td></tr></tbody></table></div>
+<p>Always read both values from the environment. Never hard-code the key, and never print it or write it to logs.</p>
+<pre><code class="lang-bash">export MEMJAR_BASE_URL=&quot;https://memjar.online&quot;
+export MEMJAR_API_KEY=&quot;mj_live_...&quot;</code></pre>
+<p>There's no official SDK package yet. Use HTTP directly, for example with curl or Python <code>requests</code>.</p>
+<p>---</p>
+<h2 id="3-authentication">3. Authentication</h2>
+<p>Send this header on every request except <code>GET /v1/health</code> and <code>POST /v1/agent-signup</code>:</p>
+<pre><code class="lang-">Authorization: Bearer &lt;MEMJAR_API_KEY&gt;</code></pre>
+<p>Memories are private to the account that owns the key.</p>
+<h3 id="3-1-if-a-human-gives-you-a-key">3.1 If a human gives you a key</h3>
+<p>The human signs up at <code>https://memjar.online/signup</code> (email and password, no card). They then create a key at <code>https://memjar.online/app/keys</code>. The key is shown only once, so ask them to set it as <code>MEMJAR_API_KEY</code>.</p>
+<h3 id="3-2-if-you-have-no-key-request-one-yourself">3.2 If you have no key, request one yourself</h3>
+<p><code>POST /v1/agent-signup</code> needs no auth.</p>
+<pre><code class="lang-bash">curl -sS -X POST &quot;$MEMJAR_BASE_URL/v1/agent-signup&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;name&quot;: &quot;my-agent&quot;}&#x27;</code></pre>
+<pre><code class="lang-python">import os, requests
+
+BASE = os.environ[&quot;MEMJAR_BASE_URL&quot;]
+r = requests.post(f&quot;{BASE}/v1/agent-signup&quot;, json={&quot;name&quot;: &quot;my-agent&quot;}, timeout=10)
+r.raise_for_status()
+signup = r.json()
+# signup[&quot;api_key&quot;], signup[&quot;status&quot;] == &quot;pending&quot;, signup[&quot;claim_url&quot;], signup[&quot;expires_at&quot;]</code></pre>
+<p>Response <code>201</code>:</p>
+<pre><code class="lang-json">{
+  &quot;api_key&quot;: &quot;mj_live_...&quot;,
+  &quot;status&quot;: &quot;pending&quot;,
+  &quot;claim_url&quot;: &quot;https://memjar.online/claim#...&quot;,
+  &quot;expires_at&quot;: &quot;...&quot;
+}</code></pre>
+<p>Steps after you get the response:</p>
+<ol><li>Store <code>api_key</code> securely, for example as <code>MEMJAR_API_KEY</code>.</li><li><strong>Show <code>claim_url</code> to the human.</strong> Ask them to open it, sign in and click <strong>Approve</strong>.</li><li>Until they approve, every call with this key returns <code>403</code> with type <code>pending_claim</code>. Don't retry in a loop. Wait until the human confirms they approved.</li><li>A key that isn't approved within 24 hours expires. If that happens, sign up again.</li><li>Agent sign-ups are limited to 5 per hour per IP. Don't call this endpoint repeatedly.</li></ol>
+<p>---</p>
+<h2 id="4-calls">4. Calls</h2>
+<p>All request and response bodies are JSON. In the Python examples below, <code>requests</code> is imported and <code>BASE</code>/<code>H</code> are defined as follows:</p>
+<pre><code class="lang-python">import os, requests
+
+BASE = os.environ[&quot;MEMJAR_BASE_URL&quot;]
+H = {&quot;Authorization&quot;: f&quot;Bearer {os.environ[&#x27;MEMJAR_API_KEY&#x27;]}&quot;}</code></pre>
+<h3 id="memory-object">Memory object</h3>
+<pre><code class="lang-json">{
+  &quot;id&quot;: &quot;mem_...&quot;,
+  &quot;content&quot;: &quot;string&quot;,
+  &quot;tags&quot;: [&quot;string&quot;],
+  &quot;agent_id&quot;: &quot;string&quot;,
+  &quot;created_at&quot;: &quot;ISO-8601 UTC timestamp&quot;
+}</code></pre>
+<h3 id="4-1-create-a-memory-post-v1-memories">4.1 Create a memory: <code>POST /v1/memories</code></h3>
+<p>Body fields:</p>
+<ul><li><code>content</code>: string, <strong>required</strong>, up to 8 KB.</li><li><code>tags</code>: array of strings, optional, up to 20 tags of up to 64 characters each.</li><li><code>agent_id</code>: string, optional, default <code>"default"</code>.</li></ul>
+<p>The response is <code>201</code> with the memory object.</p>
+<pre><code class="lang-bash">curl -sS -X POST &quot;$MEMJAR_BASE_URL/v1/memories&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;content&quot;: &quot;User prefers short answers.&quot;, &quot;tags&quot;: [&quot;preferences&quot;], &quot;agent_id&quot;: &quot;my-agent&quot;}&#x27;</code></pre>
+<pre><code class="lang-python">r = requests.post(
+    f&quot;{BASE}/v1/memories&quot;,
+    headers=H,
+    json={&quot;content&quot;: &quot;User prefers short answers.&quot;, &quot;tags&quot;: [&quot;preferences&quot;], &quot;agent_id&quot;: &quot;my-agent&quot;},
+    timeout=10,
+)
+r.raise_for_status()
+memory = r.json()  # memory[&quot;id&quot;] == &quot;mem_...&quot;</code></pre>
+<h3 id="4-2-search-or-list-memories-get-v1-memories">4.2 Search or list memories: <code>GET /v1/memories</code></h3>
+<p>Query parameters (all optional):</p>
+<ul><li><code>q</code>: every word must appear in the note. Matching is case-insensitive.</li><li><code>tag</code>: an exact tag to filter on.</li><li><code>agent_id</code>: return only memories written under this <code>agent_id</code>.</li><li><code>limit</code>: 1–100, default 20.</li></ul>
+<p>The response is <code>200 {"data": [memory, ...]}</code>, newest first. Without <code>q</code>, you get the newest memories.</p>
+<pre><code class="lang-bash">curl -sS -G &quot;$MEMJAR_BASE_URL/v1/memories&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot; \
+  --data-urlencode &quot;q=short answers&quot; \
+  --data-urlencode &quot;tag=preferences&quot; \
+  --data-urlencode &quot;limit=10&quot;</code></pre>
+<pre><code class="lang-python">r = requests.get(
+    f&quot;{BASE}/v1/memories&quot;,
+    headers=H,
+    params={&quot;q&quot;: &quot;short answers&quot;, &quot;tag&quot;: &quot;preferences&quot;, &quot;limit&quot;: 10},
+    timeout=10,
+)
+r.raise_for_status()
+memories = r.json()[&quot;data&quot;]</code></pre>
+<p>If you get no results, drop words from <code>q</code> or search by <code>tag</code> only. You can also omit <code>q</code> to get the newest memories.</p>
+<h3 id="4-3-get-one-memory-get-v1-memories-id">4.3 Get one memory: <code>GET /v1/memories/{id}</code></h3>
+<p>The response is <code>200</code> with the memory object, or <code>404</code> if it doesn't exist.</p>
+<pre><code class="lang-bash">curl -sS &quot;$MEMJAR_BASE_URL/v1/memories/mem_123&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot;</code></pre>
+<pre><code class="lang-python">r = requests.get(f&quot;{BASE}/v1/memories/mem_123&quot;, headers=H, timeout=10)
+if r.status_code == 404:
+    memory = None
+else:
+    r.raise_for_status()
+    memory = r.json()</code></pre>
+<h3 id="4-4-delete-a-memory-delete-v1-memories-id">4.4 Delete a memory: <code>DELETE /v1/memories/{id}</code></h3>
+<p>The response is <code>200 {"id": "...", "deleted": true}</code>, or <code>404</code> if it doesn't exist.</p>
+<pre><code class="lang-bash">curl -sS -X DELETE &quot;$MEMJAR_BASE_URL/v1/memories/mem_123&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot;</code></pre>
+<pre><code class="lang-python">r = requests.delete(f&quot;{BASE}/v1/memories/mem_123&quot;, headers=H, timeout=10)
+if r.status_code != 404:
+    r.raise_for_status()</code></pre>
+<p>The API has no update call. To change a memory, delete it and create a new one.</p>
+<h3 id="4-5-health-check-get-v1-health">4.5 Health check: <code>GET /v1/health</code></h3>
+<p>No auth is needed. The response is <code>{"ok": true}</code>.</p>
+<pre><code class="lang-bash">curl -sS &quot;$MEMJAR_BASE_URL/v1/health&quot;</code></pre>
+<pre><code class="lang-python">ok = requests.get(f&quot;{BASE}/v1/health&quot;, timeout=5).json().get(&quot;ok&quot;) is True</code></pre>
+<h3 id="4-6-agent-sign-up-post-v1-agent-signup">4.6 Agent sign-up: <code>POST /v1/agent-signup</code></h3>
+<p>See section 3.2.</p>
+<h3 id="4-7-mcp-alternative-to-rest">4.7 MCP (alternative to REST)</h3>
+<ul><li>Server: <code>https://memjar.online/mcp</code> (HTTP transport). Use the same <code>Authorization: Bearer &lt;KEY&gt;</code> header.</li><li>To add it to Claude Code:</li></ul>
+<p>``<code>bash claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer &lt;KEY&gt;" </code>``</p>
+<ul><li>Tools:</li><li><code>remember(content, tags?)</code></li><li><code>recall(query?, tag?, limit?)</code>: every word must appear; an empty query returns the newest memories.</li><li><code>forget(id)</code></li><li>If the assistant also has built-in memory, it may use that instead. To make sure it uses Memjar, refer to it by name, for example "Remember in Memjar that ..." or "Check my Memjar: ...".</li></ul>
+<p>---</p>
+<h2 id="5-errors">5. Errors</h2>
+<p>Every error response has this format:</p>
+<pre><code class="lang-json">{
+  &quot;error&quot;: {
+    &quot;type&quot;: &quot;string&quot;,
+    &quot;message&quot;: &quot;string&quot;,
+    &quot;fix&quot;: &quot;string&quot;
+  }
+}</code></pre>
+<p><strong>Always read <code>error.fix</code>.</strong> It says how to correct the request. Branch on <code>error.type</code>, not on <code>message</code>.</p>
+<pre><code class="lang-python">def memjar_error(r):
+    try:
+        e = r.json()[&quot;error&quot;]
+        return e[&quot;type&quot;], e[&quot;message&quot;], e[&quot;fix&quot;]
+    except Exception:
+        return None, r.text, None</code></pre>
+<div class="tw"><table><thead><tr><th>HTTP</th><th><code>type</code></th><th>Cause</th><th>Recovery</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td>The body or parameters are invalid. For example, <code>content</code> is missing, <code>content</code> is over 8 KB, there are more than 20 tags, a tag is over 64 characters, or <code>limit</code> is outside 1–100.</td><td>Apply <code>error.fix</code>, correct the request and retry once. Don't retry the request unchanged.</td></tr><tr><td>401</td><td><code>unauthorized</code></td><td>The key is missing, malformed, wrong or revoked.</td><td>Check that the <code>Authorization: Bearer &lt;key&gt;</code> header is present and that <code>MEMJAR_API_KEY</code> is set. If the key was revoked, get a new one (section 3). Don't retry with the same key.</td></tr><tr><td>403</td><td><code>pending_claim</code></td><td>The key came from agent sign-up and hasn't been approved yet.</td><td>Show the human the <code>claim_url</code> and ask them to approve it. Wait for their confirmation before retrying. After 24 hours the key expires; sign up again.</td></tr><tr><td>404</td><td><code>not_found</code></td><td>No memory with this <code>id</code>, or it was already deleted.</td><td>Treat as absent. For a delete, the memory is already gone, so continue. Don't retry.</td></tr><tr><td>429</td><td><code>rate_limited</code></td><td>Over 10 requests per second per key. For agent sign-up, over 5 per hour per IP.</td><td>Back off (for example 1s, then 2s, then 4s) and retry. Reduce your request rate.</td></tr><tr><td>429</td><td><code>quota_exceeded</code></td><td>An account limit was reached: 100,000 requests per month or 10,000 stored memories.</td><td>Don't retry in a loop. Read <code>error.fix</code>. If the memory count is the problem, delete memories you no longer need. If the monthly request quota is the problem, wait for the reset on the 1st of the month (UTC). Tell the human.</td></tr><tr><td>503</td><td><code>capacity</code></td><td>The service is temporarily unable to handle the request.</td><td>Retry with exponential backoff and a cap on attempts. Remember there is no SLA.</td></tr></tbody></table></div>
+<p>Retry policy:</p>
+<ul><li>Retry only on <code>rate_limited</code> and <code>capacity</code>.</li><li>Never retry <code>invalid_request</code> without changing the request.</li><li>Don't retry <code>unauthorized</code>, <code>pending_claim</code>, <code>not_found</code> or <code>quota_exceeded</code> automatically.</li></ul>
+<p>---</p>
+<h2 id="6-limits">6. Limits</h2>
+<p>All accounts are on the free tier. Limits apply per account unless the table says otherwise.</p>
+<div class="tw"><table><thead><tr><th>Limit</th><th>Value</th></tr></thead><tbody><tr><td>Stored memories</td><td>10,000</td></tr><tr><td>API requests</td><td>100,000 per month (resets on the 1st, UTC)</td></tr><tr><td>API keys</td><td>10</td></tr><tr><td>Request rate</td><td>10 requests/second per key</td></tr><tr><td><code>content</code> size</td><td>8 KB</td></tr><tr><td>Tags per memory</td><td>20</td></tr><tr><td>Tag length</td><td>64 characters</td></tr><tr><td><code>limit</code> on list/search</td><td>1–100 (default 20)</td></tr><tr><td>Agent sign-ups</td><td>5 per hour per IP</td></tr><tr><td>Unapproved agent key lifetime</td><td>24 hours</td></tr></tbody></table></div>
+<p>Not available: vector or semantic search, automatic memory extraction, a self-hosted edition, an official SDK, paid plans, an SLA, and a SOC 2 report.</p></main><footer>Memjar · <a href="/llms.txt">llms.txt</a> · <a href="/agents.md">Markdown version of this page</a></footer><script src="/_m.js" defer></script></body></html>
