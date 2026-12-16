@@ -1,0 +1,193 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quickstart: store and search your first memory in 5 minutes · Memjar</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="description" content="This guide takes you from nothing to one stored memory and one search, using both `curl` and Python (`requests`). You don&#x27;t need a vector database, an SDK or any setup beyond an API key.">
+<link rel="canonical" href="/docs/quickstart"><link rel="alternate" type="text/markdown" href="/docs/quickstart.md">
+<style>
+:root{--bg:#fbfbf9;--ink:#15181d;--ink2:#555d68;--line:#e5e5e0;--acc:#0b6e4f;--code:#f1f1ec}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--ink:#e8eaed;--ink2:#a3abb5;--line:#2a2f36;--acc:#4fd1a1;--code:#1b1f24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{border-bottom:1px solid var(--line)}header .in,main,footer{max-width:780px;margin:0 auto;padding:0 20px}
+header .in{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding-block:14px}header .brand{font-weight:800;color:var(--ink);text-decoration:none;font-size:18px}
+header nav{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}header nav a{color:var(--ink2);text-decoration:none}header nav a:hover{color:var(--acc)}
+main{padding-block:28px 60px}h1{font-size:34px;line-height:1.2;margin:.2em 0 .5em}h2{margin-top:1.8em}a{color:var(--acc)}
+code{font:14px ui-monospace,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto}pre code{background:none;padding:0}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.banner{background:#fff4d6;color:#5c4200;font-size:14px;padding:8px 20px;text-align:center}@media (prefers-color-scheme:dark){.banner{background:#3a2e10;color:#f4dc9b}}
+blockquote{margin:0;padding:4px 16px;border-left:3px solid var(--acc);color:var(--ink2)}footer{color:var(--ink2);font-size:13px;padding-block:30px;border-top:1px solid var(--line)}
+</style></head><body>
+<header><div class="in"><a class="brand" href="/">Memjar</a><nav><a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API</a><a href="/agents.md">For agents</a><a href="/faq">FAQ</a><a href="/login">Sign in</a><a href="/signup">Sign up</a></nav></div></header>
+<div class="banner">Memjar is an independent experimental project. Free while it lasts; no uptime promise, and data may be reset.</div><main><h1 id="quickstart-store-and-search-your-first-memory-in-5-minutes">Quickstart: store and search your first memory in 5 minutes</h1>
+<blockquote><strong>Status: experimental.</strong> Memjar is an independent experimental project. It is free while the experiment runs. There is <strong>no uptime promise (no SLA)</strong>, and <strong>data may be reset</strong>. There is no paid plan. Don't keep anything in Memjar that you can't afford to lose.</blockquote>
+<p>This guide takes you from nothing to one stored memory and one search, using both <code>curl</code> and Python (<code>requests</code>). You don't need a vector database, an SDK or any setup beyond an API key.</p>
+<p><strong>What you'll do:</strong></p>
+<ol><li>Get an API key</li><li>Set two environment variables</li><li>Check that the API is reachable</li><li>Store a memory</li><li>Search for it</li><li>(Optional) Read it, delete it, and handle errors</li></ol>
+<p>---</p>
+<h2 id="1-get-an-api-key">1. Get an API key</h2>
+<p>You can get a key in one of two ways.</p>
+<h3 id="option-a-you-are-a-human-recommended">Option A: You are a human (recommended)</h3>
+<ol><li>Sign up at <strong>https://memjar.online/signup</strong> with an email and password. No card is needed.</li><li>Create a key at <strong>https://memjar.online/app/keys</strong>.</li><li>Copy the key right away, because <strong>it is shown only once</strong>. Keys look like <code>mj_live_...</code>.</li></ol>
+<h3 id="option-b-you-are-an-agent-or-you-re-scripting-the-signup">Option B: You are an agent (or you're scripting the signup)</h3>
+<p>An agent can request its own key. A human then approves it with one click.</p>
+<pre><code class="lang-bash">curl -s -X POST https://memjar.online/v1/agent-signup \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;name&quot;: &quot;my-agent&quot;}&#x27;</code></pre>
+<p>Expected output (status <code>201</code>; your values will differ):</p>
+<pre><code class="lang-json">{
+  &quot;api_key&quot;: &quot;mj_live_...&quot;,
+  &quot;status&quot;: &quot;pending&quot;,
+  &quot;claim_url&quot;: &quot;https://memjar.online/claim#...&quot;,
+  &quot;expires_at&quot;: &quot;...&quot;
+}</code></pre>
+<p>Open <code>claim_url</code> in a browser, sign in, and click <strong>Approve</strong>. Until you approve it, every call made with this key returns <code>403</code> with error type <code>pending_claim</code>. Unapproved keys expire after 24 hours. Each IP address is limited to 5 agent sign-ups per hour.</p>
+<p>---</p>
+<h2 id="2-set-your-environment-variables">2. Set your environment variables</h2>
+<p>Every example below reads its settings from these two variables:</p>
+<pre><code class="lang-bash">export MEMJAR_BASE_URL=&quot;https://memjar.online&quot;
+export MEMJAR_API_KEY=&quot;mj_live_your_key_here&quot;</code></pre>
+<p>Replace <code>mj_live_your_key_here</code> with your real key.</p>
+<p>For Python, install <code>requests</code> if you don't have it yet:</p>
+<pre><code class="lang-bash">pip install requests</code></pre>
+<p>---</p>
+<h2 id="3-check-that-the-api-is-reachable">3. Check that the API is reachable</h2>
+<p>The health endpoint doesn't need authentication.</p>
+<pre><code class="lang-bash">curl -s &quot;$MEMJAR_BASE_URL/v1/health&quot;</code></pre>
+<p>Expected output:</p>
+<pre><code class="lang-json">{&quot;ok&quot;: true}</code></pre>
+<p>---</p>
+<h2 id="4-store-your-first-memory">4. Store your first memory</h2>
+<p>Send a <code>POST</code> request to <code>/v1/memories</code>. Only <code>content</code> is required. <code>tags</code> and <code>agent_id</code> are optional, and <code>agent_id</code> defaults to <code>"default"</code>.</p>
+<h3 id="curl">curl</h3>
+<pre><code class="lang-bash">curl -s -X POST &quot;$MEMJAR_BASE_URL/v1/memories&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;content&quot;: &quot;The user prefers short answers&quot;, &quot;tags&quot;: [&quot;preferences&quot;]}&#x27;</code></pre>
+<h3 id="python">Python</h3>
+<p>Save this as <code>store.py</code> and run <code>python store.py</code>:</p>
+<pre><code class="lang-python">import os
+import requests
+
+BASE_URL = os.environ[&quot;MEMJAR_BASE_URL&quot;]
+HEADERS = {&quot;Authorization&quot;: f&quot;Bearer {os.environ[&#x27;MEMJAR_API_KEY&#x27;]}&quot;}
+
+resp = requests.post(
+    f&quot;{BASE_URL}/v1/memories&quot;,
+    headers=HEADERS,
+    json={&quot;content&quot;: &quot;The user prefers short answers&quot;, &quot;tags&quot;: [&quot;preferences&quot;]},
+)
+
+if resp.status_code != 201:
+    err = resp.json()[&quot;error&quot;]
+    raise SystemExit(f&quot;{resp.status_code} {err[&#x27;type&#x27;]}: {err[&#x27;message&#x27;]}\nFix: {err[&#x27;fix&#x27;]}&quot;)
+
+memory = resp.json()
+print(memory)</code></pre>
+<h3 id="expected-output">Expected output</h3>
+<p>The response has status <code>201</code> and contains the new memory object. Your <code>id</code> and <code>created_at</code> will be different. The output is formatted here for readability; Python prints the same fields as a <code>dict</code>.</p>
+<pre><code class="lang-json">{
+  &quot;id&quot;: &quot;mem_...&quot;,
+  &quot;content&quot;: &quot;The user prefers short answers&quot;,
+  &quot;tags&quot;: [&quot;preferences&quot;],
+  &quot;agent_id&quot;: &quot;default&quot;,
+  &quot;created_at&quot;: &quot;2026-12-08T10:15:00Z&quot;
+}</code></pre>
+<p>Keep the <code>id</code>. You'll need it in step 6.</p>
+<p>---</p>
+<h2 id="5-search-for-it">5. Search for it</h2>
+<p>Send a <code>GET</code> request to <code>/v1/memories</code>. Search is plain keyword and tag matching, with no embeddings:</p>
+<ul><li><code>q</code>: <strong>every word must appear</strong> in the memory. Matching is case-insensitive.</li><li><code>tag</code>: return only memories that have this tag.</li><li><code>agent_id</code>: return only memories stored under this agent ID.</li><li><code>limit</code>: 1–100, default 20.</li></ul>
+<p>Results are listed newest first. If you leave out <code>q</code>, you get the newest memories.</p>
+<h3 id="curl">curl</h3>
+<pre><code class="lang-bash">curl -s -G &quot;$MEMJAR_BASE_URL/v1/memories&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot; \
+  --data-urlencode &quot;q=short answers&quot; \
+  --data-urlencode &quot;tag=preferences&quot;</code></pre>
+<h3 id="python">Python</h3>
+<p>Save this as <code>search.py</code> and run <code>python search.py</code>:</p>
+<pre><code class="lang-python">import os
+import requests
+
+BASE_URL = os.environ[&quot;MEMJAR_BASE_URL&quot;]
+HEADERS = {&quot;Authorization&quot;: f&quot;Bearer {os.environ[&#x27;MEMJAR_API_KEY&#x27;]}&quot;}
+
+resp = requests.get(
+    f&quot;{BASE_URL}/v1/memories&quot;,
+    headers=HEADERS,
+    params={&quot;q&quot;: &quot;short answers&quot;, &quot;tag&quot;: &quot;preferences&quot;},
+)
+
+if resp.status_code != 200:
+    err = resp.json()[&quot;error&quot;]
+    raise SystemExit(f&quot;{resp.status_code} {err[&#x27;type&#x27;]}: {err[&#x27;message&#x27;]}\nFix: {err[&#x27;fix&#x27;]}&quot;)
+
+for memory in resp.json()[&quot;data&quot;]:
+    print(memory[&quot;id&quot;], memory[&quot;created_at&quot;], memory[&quot;content&quot;], memory[&quot;tags&quot;])</code></pre>
+<h3 id="expected-output">Expected output</h3>
+<p>curl prints this (status <code>200</code>; your values will differ):</p>
+<pre><code class="lang-json">{
+  &quot;data&quot;: [
+    {
+      &quot;id&quot;: &quot;mem_...&quot;,
+      &quot;content&quot;: &quot;The user prefers short answers&quot;,
+      &quot;tags&quot;: [&quot;preferences&quot;],
+      &quot;agent_id&quot;: &quot;default&quot;,
+      &quot;created_at&quot;: &quot;2026-12-08T10:15:00Z&quot;
+    }
+  ]
+}</code></pre>
+<p>Python prints one line per match:</p>
+<pre><code class="lang-text">mem_... 2026-12-08T10:15:00Z The user prefers short answers [&#x27;preferences&#x27;]</code></pre>
+<p>If you ran step 4 more than once, you'll see one line for each copy, with the newest first.</p>
+<p><strong>That's it.</strong> You've stored a memory and found it again. The rest of this guide is optional.</p>
+<p>---</p>
+<h2 id="6-optional-read-and-delete-a-memory">6. (Optional) Read and delete a memory</h2>
+<p>Set the ID you got in step 4:</p>
+<pre><code class="lang-bash">export MEMORY_ID=&quot;mem_paste_your_id_here&quot;</code></pre>
+<h3 id="read-one-memory">Read one memory</h3>
+<pre><code class="lang-bash">curl -s &quot;$MEMJAR_BASE_URL/v1/memories/$MEMORY_ID&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot;</code></pre>
+<p>This returns <code>200</code> with the memory object, in the same shape as step 4. If the ID doesn't exist, it returns <code>404</code>.</p>
+<h3 id="delete-it">Delete it</h3>
+<pre><code class="lang-bash">curl -s -X DELETE &quot;$MEMJAR_BASE_URL/v1/memories/$MEMORY_ID&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot;</code></pre>
+<p>Expected output (status <code>200</code>):</p>
+<pre><code class="lang-json">{&quot;id&quot;: &quot;mem_...&quot;, &quot;deleted&quot;: true}</code></pre>
+<p>If the ID doesn't exist (for example, because you already deleted it), the call returns <code>404</code>.</p>
+<h3 id="the-same-steps-in-python">The same steps in Python</h3>
+<p>Save this as <code>read_delete.py</code> and run <code>python read_delete.py</code>:</p>
+<pre><code class="lang-python">import os
+import requests
+
+BASE_URL = os.environ[&quot;MEMJAR_BASE_URL&quot;]
+HEADERS = {&quot;Authorization&quot;: f&quot;Bearer {os.environ[&#x27;MEMJAR_API_KEY&#x27;]}&quot;}
+MEMORY_ID = os.environ[&quot;MEMORY_ID&quot;]
+
+resp = requests.get(f&quot;{BASE_URL}/v1/memories/{MEMORY_ID}&quot;, headers=HEADERS)
+print(&quot;GET&quot;, resp.status_code, resp.json())
+
+resp = requests.delete(f&quot;{BASE_URL}/v1/memories/{MEMORY_ID}&quot;, headers=HEADERS)
+print(&quot;DELETE&quot;, resp.status_code, resp.json())</code></pre>
+<p>Expected output (your values will differ):</p>
+<pre><code class="lang-text">GET 200 {&#x27;id&#x27;: &#x27;mem_...&#x27;, &#x27;content&#x27;: &#x27;The user prefers short answers&#x27;, &#x27;tags&#x27;: [&#x27;preferences&#x27;], &#x27;agent_id&#x27;: &#x27;default&#x27;, &#x27;created_at&#x27;: &#x27;2026-12-08T10:15:00Z&#x27;}
+DELETE 200 {&#x27;id&#x27;: &#x27;mem_...&#x27;, &#x27;deleted&#x27;: true}</code></pre>
+<p>In the actual output, Python prints <code>True</code> rather than <code>true</code>.</p>
+<p>---</p>
+<h2 id="when-something-goes-wrong">When something goes wrong</h2>
+<p>Every error uses the same format, and the <code>fix</code> field tells you how to fix the problem. This lets coding agents correct themselves:</p>
+<pre><code class="lang-json">{&quot;error&quot;: {&quot;type&quot;: &quot;...&quot;, &quot;message&quot;: &quot;...&quot;, &quot;fix&quot;: &quot;...&quot;}}</code></pre>
+<div class="tw"><table><thead><tr><th>Status</th><th><code>type</code></th><th>Typical cause</th></tr></thead><tbody><tr><td>400</td><td><code>invalid_request</code></td><td>The body or parameters are malformed, for example <code>content</code> is missing</td></tr><tr><td>401</td><td><code>unauthorized</code></td><td>The key is missing or wrong. Check <code>MEMJAR_API_KEY</code> and the <code>Authorization: Bearer</code> header</td></tr><tr><td>403</td><td><code>pending_claim</code></td><td>An agent-signup key hasn't been approved yet. Open its <code>claim_url</code></td></tr><tr><td>404</td><td><code>not_found</code></td><td>No memory has that ID</td></tr><tr><td>429</td><td><code>rate_limited</code></td><td>More than 10 requests per second were sent with one key</td></tr><tr><td>429</td><td><code>quota_exceeded</code></td><td>A monthly request limit or memory limit was reached</td></tr><tr><td>503</td><td><code>capacity</code></td><td>The service is temporarily at capacity</td></tr></tbody></table></div>
+<p>To see a real error, run this. It deliberately uses a bad key:</p>
+<pre><code class="lang-bash">curl -s &quot;$MEMJAR_BASE_URL/v1/memories&quot; -H &quot;Authorization: Bearer not-a-real-key&quot;</code></pre>
+<p>It returns status <code>401</code> with <code>"type": "unauthorized"</code>, plus a <code>message</code> and a <code>fix</code>.</p>
+<p>---</p>
+<h2 id="free-limits-per-account">Free limits (per account)</h2>
+<ul><li>10,000 memories</li><li>100,000 API requests per month, reset on the 1st (UTC)</li><li>10 API keys</li><li>10 requests per second per key</li><li><code>content</code> up to 8 KB</li><li>Up to 20 tags per memory, each up to 64 characters</li></ul>
+<p>Memories are private to the account that owns the key.</p>
+<p>---</p>
+<h2 id="next-steps">Next steps</h2>
+<ul><li><strong>Connect Claude Code through MCP</strong>, so Claude can <code>remember</code>, <code>recall</code> and <code>forget</code> for you:</li></ul>
+<p>``<code>bash claude mcp add --transport http memjar https://memjar.online/mcp --header "Authorization: Bearer $MEMJAR_API_KEY" </code>``</p>
+<p>For other MCP apps, add an HTTP MCP server with the URL <code>https://memjar.online/mcp</code> and the same <code>Authorization</code> header. The page https://memjar.online/app/connect creates a key and fills in the command for you.</p>
+<ul><li><strong>Ask for Memjar by name.</strong> For example: <em>"Remember in Memjar that I prefer short answers"</em>, then later <em>"Check my Memjar: how do I like my answers?"</em> If you don't name Memjar, assistants that have their own built-in memory may use that instead.</li></ul>
+<ul><li><strong>Open the web app</strong> at https://memjar.online/app to see your notes and the notes your AI wrote. Each note shows who wrote it: "you", or the name of the key the AI used.</li></ul>
+<p>---</p>
+<p><em>Memjar is an independent experimental project. It is free while the experiment runs. There is no SLA, data may be reset, and there is no paid plan.</em></p></main><footer>Memjar · <a href="/llms.txt">llms.txt</a> · <a href="/docs/quickstart.md">Markdown version of this page</a></footer><script src="/_m.js" defer></script></body></html>
