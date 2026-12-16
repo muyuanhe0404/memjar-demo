@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Memory API for AI agents that needs no vector database · Memjar</title><link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="description" content="An agent that runs for more than one session needs a place to keep what it learns, such as user preferences, decisions and project facts. Many memory setups rely on embeddings and a vector database. T">
+<link rel="canonical" href="/use-cases/needs-no-vector-database"><link rel="alternate" type="text/markdown" href="/use-cases/needs-no-vector-database.md">
+<style>
+:root{--bg:#fbfbf9;--ink:#15181d;--ink2:#555d68;--line:#e5e5e0;--acc:#0b6e4f;--code:#f1f1ec}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--ink:#e8eaed;--ink2:#a3abb5;--line:#2a2f36;--acc:#4fd1a1;--code:#1b1f24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{border-bottom:1px solid var(--line)}header .in,main,footer{max-width:780px;margin:0 auto;padding:0 20px}
+header .in{display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding-block:14px}header .brand{font-weight:800;color:var(--ink);text-decoration:none;font-size:18px}
+header nav{display:flex;gap:14px;flex-wrap:wrap;font-size:14px}header nav a{color:var(--ink2);text-decoration:none}header nav a:hover{color:var(--acc)}
+main{padding-block:28px 60px}h1{font-size:34px;line-height:1.2;margin:.2em 0 .5em}h2{margin-top:1.8em}a{color:var(--acc)}
+code{font:14px ui-monospace,Menlo,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px;overflow:auto}pre code{background:none;padding:0}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14.5px}th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.banner{background:#fff4d6;color:#5c4200;font-size:14px;padding:8px 20px;text-align:center}@media (prefers-color-scheme:dark){.banner{background:#3a2e10;color:#f4dc9b}}
+blockquote{margin:0;padding:4px 16px;border-left:3px solid var(--acc);color:var(--ink2)}footer{color:var(--ink2);font-size:13px;padding-block:30px;border-top:1px solid var(--line)}
+</style></head><body>
+<header><div class="in"><a class="brand" href="/">Memjar</a><nav><a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API</a><a href="/agents.md">For agents</a><a href="/faq">FAQ</a><a href="/login">Sign in</a><a href="/signup">Sign up</a></nav></div></header>
+<div class="banner">Memjar is an independent experimental project. Free while it lasts; no uptime promise, and data may be reset.</div><main><h1 id="memory-api-for-ai-agents-that-needs-no-vector-database">Memory API for AI agents that needs no vector database</h1>
+<blockquote><strong>Status (December 2026):</strong> Memjar is an independent experimental project. It is free while the experiment runs. There is no uptime promise (no SLA), and data may be reset. There is no paid plan.</blockquote>
+<h2 id="the-need">The need</h2>
+<p>An agent that runs for more than one session needs a place to keep what it learns, such as user preferences, decisions and project facts. Many memory setups rely on embeddings and a vector database. That means more infrastructure to run, and search results that are hard to predict or explain. Often you only need to save short notes and find them again by word or by tag.</p>
+<h2 id="how-memjar-addresses-it">How Memjar addresses it</h2>
+<p>Memjar is a notebook you and your AI share. You write notes in the web app at https://memjar.online/app, and your agent reads and adds to the same notes through MCP or a plain REST API. Each note shows who wrote it: "you", or the name of the key the AI used.</p>
+<ul><li><strong>No vector database, no embeddings.</strong> Search uses plain keywords and tags. A query matches a note only when every word appears in it (case-insensitive). Results are predictable and easy to explain, and there are no settings to adjust.</li><li><strong>Small API.</strong> One group of endpoints with four calls: create, list/search, get and delete memories. An agent can learn the whole API from one page.</li><li><strong>Errors that say how to fix them.</strong> Every error includes an <code>error.fix</code> field, so coding agents can correct their own mistakes.</li><li><strong>MCP built in.</strong> The MCP server at <code>https://memjar.online/mcp</code> offers three tools: <code>remember</code>, <code>recall</code> and <code>forget</code>.</li><li><strong>Agents can request their own key.</strong> An agent calls <code>POST /v1/agent-signup</code>, and a human approves the key with one click.</li></ul>
+<h2 id="a-short-example">A short example</h2>
+<p>Sign up at https://memjar.online/signup (no card needed), then create a key at https://memjar.online/app/keys. Each key is shown only once.</p>
+<pre><code class="lang-bash">export MEMJAR_BASE_URL=&quot;https://memjar.online&quot;
+export MEMJAR_API_KEY=&quot;mj_live_...&quot;
+
+# Save a memory
+curl -s -X POST &quot;$MEMJAR_BASE_URL/v1/memories&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  -d &#x27;{&quot;content&quot;: &quot;User prefers short answers&quot;, &quot;tags&quot;: [&quot;preferences&quot;]}&#x27;
+
+# Find it again: every word must appear, newest first
+curl -s &quot;$MEMJAR_BASE_URL/v1/memories?q=short+answers&amp;tag=preferences&amp;limit=5&quot; \
+  -H &quot;Authorization: Bearer $MEMJAR_API_KEY&quot;</code></pre>
+<p>The search returns <code>{"data": [...]}</code>. Each memory looks like this: <code>{"id": "mem_...", "content": ..., "tags": [...], "agent_id": "default", "created_at": ...}</code>.</p>
+<p>To connect Claude Code instead, run:</p>
+<pre><code class="lang-bash">claude mcp add --transport http memjar https://memjar.online/mcp --header &quot;Authorization: Bearer &lt;KEY&gt;&quot;</code></pre>
+<p>Then ask for Memjar by name, for example: "Remember in Memjar that I prefer short answers." If you don't name it, an assistant with its own built-in memory may use that memory instead.</p>
+<h2 id="honest-limits">Honest limits</h2>
+<ul><li><strong>No vector or semantic search.</strong> Because every query word must appear, a search for "reply length" will not find a note about "short answers." Tags help you group related notes.</li><li><strong>No automatic memory extraction from chats.</strong> Notes are saved only when you or your agent saves them.</li><li><strong>Not available yet:</strong> a self-hosted edition, an official SDK package, paid plans, an SLA, a SOC 2 report, email verification and password reset by email.</li><li><strong>Free limits per account:</strong></li><li>10,000 memories</li><li>100,000 API requests per month (resets on the 1st, UTC)</li><li>10 API keys</li><li>10 requests per second per key</li><li><code>content</code> up to 8 KB</li><li>up to 20 tags per memory, each up to 64 characters</li><li><strong>Experimental.</strong> There is no uptime promise and data may be reset, so don't use Memjar as the only copy of anything important.</li></ul>
+<p>Memories are private to the account that owns the key.</p></main><footer>Memjar · <a href="/llms.txt">llms.txt</a> · <a href="/use-cases/needs-no-vector-database.md">Markdown version of this page</a></footer><script src="/_m.js" defer></script></body></html>
