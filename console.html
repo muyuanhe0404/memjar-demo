@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memjar console</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+/* Layout: same paper/ink/green system as the docs site; auth = one centered card; console = top bar + left nav + one working column. */
+:root { --bg: #fbfbf9; --panel: #ffffff; --sunk: #f1f1ec; --ink: #15181d; --ink2: #555d68; --ink3: #8a919a; --line: #e5e5e0;
+  --acc: #0b6e4f; --acc-ink: #ffffff; --acc-soft: #e4f2ec; --bad: #b3261e; --bad-soft: #fbe9e7; --warn-soft: #fff4d6; --warn-ink: #5c4200;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace; --sans: system-ui, -apple-system, "Segoe UI", sans-serif }
+@media (prefers-color-scheme: dark) { :root { --bg: #121417; --panel: #181b1f; --sunk: #1d2126; --ink: #e8eaed; --ink2: #a3abb5; --ink3: #737c87;
+  --line: #2a2f36; --acc: #4fd1a1; --acc-ink: #0b1a14; --acc-soft: #15302a; --bad: #ff8a80; --bad-soft: #3a1b18; --warn-soft: #3a2e10; --warn-ink: #f4dc9b; color-scheme: dark } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.6 var(--sans) }
+a { color: var(--acc) }
+button, input { font: inherit; color: inherit }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px }
+.banner { background: var(--warn-soft); color: var(--warn-ink); font-size: 13.5px; padding: 7px 16px; text-align: center }
+header { border-bottom: 1px solid var(--line); background: var(--panel) }
+header .in { max-width: 1080px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 16px; align-items: center; justify-content: space-between }
+.brand { font-weight: 800; font-size: 18px; color: var(--ink); text-decoration: none }
+.brand small { font-weight: 500; color: var(--ink3); font-size: 13px; margin-left: 6px }
+header nav { display: flex; gap: 14px; align-items: center; font-size: 14px }
+header nav a { color: var(--ink2); text-decoration: none }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600 }
+.btn:hover { border-color: var(--ink3) }
+.btn.primary { background: var(--acc); border-color: var(--acc); color: var(--acc-ink) }
+.btn.danger { color: var(--bad) }
+.btn.sm { padding: 4px 10px; font-size: 13px }
+.btn:disabled { opacity: .55; cursor: default }
+.auth { max-width: 400px; margin: 56px auto; padding: 0 20px }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px }
+.auth h1 { margin: 0 0 4px; font-size: 24px }
+.auth p.sub { margin: 0 0 18px; color: var(--ink2) }
+label { display: grid; gap: 5px; font-size: 13.5px; font-weight: 600; margin-bottom: 14px }
+input[type=email], input[type=password], input[type=text], input[type=search] { border: 1px solid var(--line); background: var(--bg); border-radius: 8px; padding: 9px 11px; width: 100%; font-weight: 400 }
+.msg { font-size: 13.5px; min-height: 20px; margin: 2px 0 10px }
+.msg.err { color: var(--bad) } .msg.ok { color: var(--acc) }
+.alt { margin-top: 14px; font-size: 14px; color: var(--ink2) }
+.shell { max-width: 1080px; margin: 0 auto; padding: 24px 20px 60px; display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 28px }
+.side { display: grid; gap: 2px; align-content: start }
+.side a { padding: 7px 10px; border-radius: 7px; color: var(--ink2); text-decoration: none; font-weight: 600 }
+.side a.on { background: var(--acc-soft); color: var(--acc) }
+h2 { margin: 0 0 4px; font-size: 22px }
+.lead { color: var(--ink2); margin: 0 0 18px }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px }
+.stat .l { font-size: 13px; color: var(--ink2) }
+.stat .v { font: 600 26px/1.2 var(--mono); font-variant-numeric: tabular-nums }
+.stat .v small { font-size: 13px; color: var(--ink3); font-weight: 400 }
+.meter { height: 6px; background: var(--sunk); border-radius: 99px; margin-top: 8px; overflow: hidden }
+.meter > span { display: block; height: 100%; background: var(--acc) }
+pre, code { font-family: var(--mono); font-size: 13px }
+pre { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; overflow: auto; margin: 8px 0 0 }
+code { background: var(--sunk); padding: 1px 5px; border-radius: 4px }
+.tw { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px }
+table { border-collapse: collapse; width: 100%; font-size: 14px }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font-size: 12.5px; color: var(--ink2); background: var(--sunk); font-weight: 600 }
+tr:last-child td { border-bottom: 0 }
+td.mono { font-family: var(--mono); font-size: 13px; white-space: nowrap }
+.tag { display: inline-block; font-size: 12px; background: var(--sunk); border-radius: 99px; padding: 0 8px; margin: 0 4px 2px 0 }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px }
+.reveal { background: var(--acc-soft); border: 1px solid var(--acc); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px }
+.reveal b { display: block; margin-bottom: 6px }
+.reveal .k { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
+.reveal .k code { font-size: 13.5px; padding: 6px 8px; word-break: break-all }
+.empty { text-align: center; padding: 36px 16px; color: var(--ink2) }
+.empty b { display: block; color: var(--ink); margin-bottom: 4px }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none }
+.toast.on { opacity: 1 }
+@media (max-width: 760px) { .shell { grid-template-columns: 1fr } .side { grid-auto-flow: column; overflow-x: auto } .stats { grid-template-columns: 1fr } }
+</style>
+</head>
+<body>
+<div class="banner">Memjar is an independent experimental project. Free while it lasts; no uptime promise, and data may be reset.</div>
+<header><div class="in"><a class="brand" href="/">Memjar<small>memory API for AI agents</small></a>
+  <nav id="topnav"><a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API</a><a href="/agents.md">For agents</a></nav></div></header>
+<main id="app"></main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let ME = {email: null, csrf: ""};
+const toast = m => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2200); };
+async function call(method, url, body) {
+  const r = await fetch(url, {method, headers: {"content-type": "application/json", "X-CSRF": ME.csrf || ""}, body: body ? JSON.stringify(body) : undefined, credentials: "same-origin"});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error ? j.error.message + (j.error.fix ? " " + j.error.fix : "") : "Request failed (" + r.status + ")"); e.status = r.status; throw e; }
+  return j;
+}
+const fmt = t => t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString(undefined, {year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "—";
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { toast("Select the text and copy it"); } }
+
+function go(path) { history.pushState({}, "", path); route(); }
+window.addEventListener("popstate", route);
+document.addEventListener("click", e => { const a = e.target.closest("a[data-go]"); if (a) { e.preventDefault(); go(a.getAttribute("href")); } });
+
+async function route() {
+  ME = await call("GET", "/auth/me").catch(() => ({email: null}));
+  const p = location.pathname;
+  $("#topnav").innerHTML = `<a href="/docs/quickstart">Quickstart</a><a href="/docs/api">API</a><a href="/agents.md">For agents</a>` +
+    (ME.email ? `<a href="/console" data-go>Console</a><button class="btn sm" id="logout">Sign out</button>` : `<a href="/login" data-go>Sign in</a><a class="btn sm primary" href="/signup" data-go>Sign up</a>`);
+  const lo = $("#logout"); if (lo) lo.onclick = async () => { await call("POST", "/auth/logout"); go("/login"); };
+  if (p === "/signup" || p === "/login") return ME.email && p === "/login" ? go("/console") : authView(p === "/signup");
+  if (p === "/claim") return claimView();
+  if (!ME.email) return go("/login?next=" + encodeURIComponent(p));
+  if (p === "/console/keys") return keysView();
+  if (p === "/console/memories") return memoriesView();
+  return overviewView();
+}
+
+// ---------------------------------------------------------------- auth
+function authView(signup) {
+  $("#app").innerHTML = `<div class="auth"><div class="card">
+    <h1>${signup ? "Create your account" : "Sign in"}</h1>
+    <p class="sub">${signup ? "Free during the experiment. You get an API key right after." : "Welcome back."}</p>
+    <form id="af" novalidate>
+      <label>Email<input type="email" id="email" autocomplete="email" required></label>
+      <label><span>Password${signup ? ` <span style="font-weight:400;color:var(--ink3)">· at least 10 characters</span>` : ""}</span><input type="password" id="pw" autocomplete="${signup ? "new-password" : "current-password"}" required minlength="${signup ? 10 : 1}"></label>
+      <div class="msg" id="msg"></div>
+      <button class="btn primary" style="width:100%" type="submit">${signup ? "Create account" : "Sign in"}</button>
+    </form>
+    <p class="alt">${signup ? `Already have an account? <a href="/login" data-go>Sign in</a>` : `New here? <a href="/signup" data-go>Create an account</a>`}</p>
+  </div></div>`;
+  $("#email").focus();
+  $("#af").onsubmit = async e => {
+    e.preventDefault(); const m = $("#msg"); m.className = "msg"; m.textContent = "";
+    const email = $("#email").value.trim(), pw = $("#pw").value;
+    if (!email || !pw) { m.className = "msg err"; m.textContent = "Fill in both fields."; return; }
+    try {
+      await call("POST", signup ? "/auth/signup" : "/auth/login", {email, password: pw});
+      const next = new URLSearchParams(location.search).get("next");
+      go(next && next.startsWith("/") ? next : (signup ? "/console/keys?first=1" : "/console"));
+    } catch (err) { m.className = "msg err"; m.textContent = err.message; }
+  };
+}
+
+// ---------------------------------------------------------------- console shell
+function shell(active, inner) {
+  const nav = [["/console", "Overview"], ["/console/keys", "API keys"], ["/console/memories", "Memories"]];
+  $("#app").innerHTML = `<div class="shell"><nav class="side">${nav.map(([h, t]) => `<a href="${h}" data-go class="${active === h ? "on" : ""}">${t}</a>`).join("")}</nav><div id="pane">${inner}</div></div>`;
+}
+
+async function overviewView() {
+  shell("/console", "");
+  const o = await call("GET", "/console/api/overview");
+  const pct = (a, b) => Math.min(100, Math.round(a / b * 100));
+  $("#pane").innerHTML = `<h2>Overview</h2><p class="lead">Signed in as ${esc(o.email)}</p>
+    <div class="stats">
+      <div class="stat"><div class="l">Memories stored</div><div class="v">${o.memories.toLocaleString()}<small> / ${o.limits.memories_per_account.toLocaleString()}</small></div><div class="meter"><span style="width:${pct(o.memories, o.limits.memories_per_account)}%"></span></div></div>
+      <div class="stat"><div class="l">API requests this month</div><div class="v">${o.requests_this_month.toLocaleString()}<small> / ${o.limits.requests_per_month.toLocaleString()}</small></div><div class="meter"><span style="width:${pct(o.requests_this_month, o.limits.requests_per_month)}%"></span></div></div>
+      <div class="stat"><div class="l">Active API keys</div><div class="v">${o.active_keys}<small> / ${o.limits.keys_per_account}</small></div></div>
+    </div>
+    ${o.active_keys ? "" : `<div class="reveal"><b>Next: create an API key</b>Your agent needs one to store and search memories. <a href="/console/keys" data-go>Create a key →</a></div>`}
+    <div class="card"><b>Try it</b><p style="margin:4px 0 0;color:var(--ink2)">Set <code>MEMJAR_API_KEY</code> to one of your keys, then:</p>
+<pre>export MEMJAR_BASE_URL=${esc(o.base_url)}
+curl -s -X POST $MEMJAR_BASE_URL/v1/memories \\
+  -H "Authorization: Bearer $MEMJAR_API_KEY" -H "Content-Type: application/json" \\
+  -d '{"content": "The user prefers dark mode", "tags": ["prefs"], "agent_id": "my-agent"}'
+curl -s "$MEMJAR_BASE_URL/v1/memories?q=dark+mode&agent_id=my-agent" -H "Authorization: Bearer $MEMJAR_API_KEY"</pre>
+    ${o.agents.length ? `<p style="margin:14px 0 4px"><b>Agents with memories</b></p>${o.agents.map(a => `<span class="tag">${esc(a.agent_id)} · ${a.c}</span>`).join("")}` : ""}</div>`;
+}
+
+async function keysView(reveal) {
+  shell("/console/keys", "");
+  const ks = (await call("GET", "/console/api/keys")).data;
+  const first = new URLSearchParams(location.search).get("first");
+  $("#pane").innerHTML = `<h2>API keys</h2><p class="lead">A key lets a program or an agent use your memories. It is shown once, so copy it when you create it.</p>
+    ${reveal ? `<div class="reveal"><b>Your new key, ${esc(reveal.name)}. Copy it now; it will not be shown again.</b><div class="k"><code id="newkey">${esc(reveal.api_key)}</code><button class="btn sm" id="cp">Copy</button></div>
+      <pre>export MEMJAR_BASE_URL=${esc(location.origin)}
+export MEMJAR_API_KEY=${esc(reveal.api_key)}</pre></div>` : first && !ks.length ? `<div class="reveal"><b>Welcome to Memjar.</b>Create your first key to start.</div>` : ""}
+    <form class="row" id="kf"><input type="text" id="kname" placeholder="Name, e.g. my-agent" maxlength="60" style="max-width:260px"><button class="btn primary" type="submit">Create key</button></form>
+    ${ks.length ? `<div class="tw"><table><thead><tr><th>Name</th><th>Key</th><th>Created</th><th>Last used</th><th></th></tr></thead><tbody>
+      ${ks.map(k => `<tr><td>${esc(k.name)}</td><td class="mono">${esc(k.prefix)}…</td><td>${fmt(k.created)}</td><td>${k.last_used ? fmt(k.last_used) : "never"}</td>
+        <td><button class="btn sm danger" data-revoke="${esc(k.id)}" data-name="${esc(k.name)}">Revoke</button></td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="card empty"><b>No keys yet</b>Create one above, or let your agent request one with <code>POST /v1/agent-signup</code> and approve it here.</div>`}`;
+  if ($("#cp")) $("#cp").onclick = () => copy(reveal.api_key);
+  $("#kf").onsubmit = async e => { e.preventDefault(); try { const r = await call("POST", "/console/api/keys", {name: $("#kname").value.trim() || "key"}); history.replaceState({}, "", "/console/keys"); keysView(r); } catch (err) { toast(err.message); } };
+  document.querySelectorAll("[data-revoke]").forEach(b => b.onclick = async () => {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again to revoke"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Revoke"; }, 4000); return; }
+    await call("DELETE", "/console/api/keys/" + b.dataset.revoke); toast("Revoked " + b.dataset.name); keysView();
+  });
+}
+
+async function memoriesView() {
+  shell("/console/memories", "");
+  const q = new URLSearchParams(location.search);
+  const params = new URLSearchParams(); ["q", "tag", "agent_id"].forEach(k => q.get(k) && params.set(k, q.get(k)));
+  const ms = (await call("GET", "/console/api/memories?" + params)).data;
+  $("#pane").innerHTML = `<h2>Memories</h2><p class="lead">What your agents have stored. Newest first, up to 100.</p>
+    <form class="row" id="mf"><input type="search" id="mq" placeholder="Words that must appear" value="${esc(q.get("q") || "")}" style="max-width:260px">
+      <input type="text" id="mt" placeholder="Tag" value="${esc(q.get("tag") || "")}" style="max-width:140px"><input type="text" id="ma" placeholder="Agent id" value="${esc(q.get("agent_id") || "")}" style="max-width:160px">
+      <button class="btn" type="submit">Search</button></form>
+    ${ms.length ? `<div class="tw"><table><thead><tr><th>Content</th><th>Tags</th><th>Agent</th><th>Stored</th><th></th></tr></thead><tbody>
+      ${ms.map(m => `<tr><td>${esc(m.content)}</td><td>${m.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</td><td class="mono">${esc(m.agent_id)}</td><td>${fmt(m.created_at)}</td>
+        <td><button class="btn sm danger" data-del="${esc(m.id)}">Delete</button></td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="card empty"><b>${params.toString() ? "Nothing matches" : "No memories yet"}</b>${params.toString() ? "Try fewer words." : "Store one with the API; it shows up here."}</div>`}`;
+  $("#mf").onsubmit = e => { e.preventDefault(); const p = new URLSearchParams(); [["q", "#mq"], ["tag", "#mt"], ["agent_id", "#ma"]].forEach(([k, s]) => $(s).value.trim() && p.set(k, $(s).value.trim())); go("/console/memories" + (p.toString() ? "?" + p : "")); };
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "Click again"; setTimeout(() => { b.dataset.armed = ""; b.textContent = "Delete"; }, 4000); return; }
+    await call("DELETE", "/console/api/memories/" + b.dataset.del); toast("Deleted"); memoriesView();
+  });
+}
+
+// ---------------------------------------------------------------- agent key approval
+async function claimView() {
+  const code = location.hash.slice(1);
+  $("#app").innerHTML = `<div class="auth"><div class="card" id="cc"><h1>Approve an agent</h1><p class="sub">Checking the link…</p></div></div>`;
+  let k;
+  try { k = await call("GET", "/console/api/claim/" + encodeURIComponent(code)); }
+  catch (e) { $("#cc").innerHTML = `<h1>Link not valid</h1><p class="sub">${esc(e.message)}</p>`; return; }
+  if (!ME.email) { $("#cc").innerHTML = `<h1>Approve an agent</h1><p class="sub">An agent asked for a Memjar key named <b>${esc(k.name)}</b>. Sign in or create an account to approve it.</p>
+      <div class="row"><a class="btn primary" href="/login?next=${encodeURIComponent("/claim#" + code)}" data-go>Sign in</a><a class="btn" href="/signup?next=${encodeURIComponent("/claim#" + code)}" data-go>Create account</a></div>`; return; }
+  if (k.status !== "pending") { $("#cc").innerHTML = `<h1>Already handled</h1><p class="sub">This request was already approved.</p><a href="/console/keys" data-go>Go to your keys →</a>`; return; }
+  $("#cc").innerHTML = `<h1>Approve an agent</h1><p class="sub">An agent asked for a key named <b>${esc(k.name)}</b>. If you approve, it can store and read memories in <b>${esc(ME.email)}</b>'s account. You can revoke it any time.</p>
+    <div class="msg" id="cm"></div><div class="row"><button class="btn primary" id="ok">Approve</button><a class="btn" href="/console" data-go>Not now</a></div>`;
+  $("#ok").onclick = async () => { try { await call("POST", "/console/api/claim/" + encodeURIComponent(code)); $("#cc").innerHTML = `<h1>Approved</h1><p class="sub">The agent's key now works. Tell the agent to retry.</p><a href="/console/keys" data-go>See your keys →</a>`; } catch (e) { $("#cm").className = "msg err"; $("#cm").textContent = e.message; } };
+}
+route();
+</script>
+</body>
+</html>

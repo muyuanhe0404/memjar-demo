@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memjar — a notebook you and your AI share</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="description" content="Memjar is a notebook you and your AI share, and a memory API for AI agents. Write notes yourself; Claude or any AI agent can remember and recall them through MCP or a simple API. Free while in beta.">
+<link rel="canonical" href="https://memjar.online/">
+<link rel="alternate" type="text/markdown" href="/index.md">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Memjar","applicationCategory":"ProductivityApplication","operatingSystem":"Web","description":"A notebook you and your AI share: write notes yourself, and let Claude or any AI agent remember and recall them through MCP or a simple REST API.","url":"https://memjar.online/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: night-sky glass jar. One committed dark world: ink-green → deep-blue night, drifting aurora, faint stars.
+   Hero = copy left, a living glass jar right (slips drift down into it). Sections are frosted-glass panes. */
+:root { color-scheme: dark;
+  --night0: #040a0b; --night1: #062019; --night2: #08142e; --ink: #eef4f1; --ink2: #a9bab4; --ink3: #6c7f79;
+  --glass: rgba(255, 255, 255, .055); --glass2: rgba(255, 255, 255, .09); --edge: rgba(255, 255, 255, .12); --edge2: rgba(255, 255, 255, .2);
+  --mint: #43e5a8; --amber: #ffb657; --sky: #7fb2ff;
+  --display: "Bricolage Grotesque", "Figtree", system-ui, sans-serif; --sans: "Figtree", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace }
+* { box-sizing: border-box }
+html { background: var(--night0); scroll-behavior: smooth }
+body { margin: 0; color: var(--ink); font: 16.5px/1.65 var(--sans); -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  background: radial-gradient(1200px 700px at 80% -10%, rgba(34, 181, 130, .22), transparent 60%), radial-gradient(900px 600px at -10% 30%, rgba(60, 90, 220, .2), transparent 60%),
+              linear-gradient(180deg, var(--night1), var(--night2) 55%, var(--night0)) }
+a { color: var(--mint) }
+:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px }
+#sky { position: fixed; inset: 0; z-index: -1; pointer-events: none }
+.aurora { position: fixed; inset: -20vh -10vw auto; height: 90vh; z-index: -1; pointer-events: none; filter: blur(70px); opacity: .55 }
+.aurora i { position: absolute; border-radius: 50%; animation: drift 22s ease-in-out infinite alternate }
+.aurora i:nth-child(1) { width: 46vw; height: 30vh; left: 40%; top: 6vh; background: rgba(67, 229, 168, .35) }
+.aurora i:nth-child(2) { width: 36vw; height: 26vh; left: 8%; top: 18vh; background: rgba(110, 120, 255, .3); animation-duration: 28s }
+.aurora i:nth-child(3) { width: 28vw; height: 22vh; left: 64%; top: 34vh; background: rgba(255, 182, 87, .16); animation-duration: 34s }
+@keyframes drift { to { transform: translate(-6vw, 5vh) scale(1.15) } }
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 24px }
+.banner { font-size: 13px; color: #f5dca3; background: rgba(255, 182, 87, .08); border-bottom: 1px solid rgba(255, 182, 87, .15); text-align: center; padding: 6px 16px }
+header { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(16px) saturate(140%); background: rgba(4, 12, 12, .45); border-bottom: 1px solid var(--edge) }
+header .wrap { display: flex; align-items: center; justify-content: space-between; padding-block: 13px }
+.logo { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; font: 800 21px var(--display); letter-spacing: -.01em }
+.logo svg { width: 30px; height: 30px; filter: drop-shadow(0 0 10px rgba(67, 229, 168, .45)) }
+nav.top { display: flex; gap: 22px; align-items: center; font-size: 15px }
+nav.top a { color: var(--ink2); text-decoration: none } nav.top a:hover { color: var(--ink) }
+.btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 12px; padding: 12px 20px; font-weight: 700; text-decoration: none; color: var(--ink);
+  background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(10px); transition: transform .15s, box-shadow .2s, border-color .2s }
+.btn:hover { transform: translateY(-1px); border-color: var(--edge2) }
+nav.top a.btn.glow, .btn.glow { color: #02130d; border: 0; background: linear-gradient(135deg, #6bf3c0, var(--mint) 45%, #2fc6d8); box-shadow: 0 0 0 1px rgba(255,255,255,.25) inset, 0 10px 40px -8px rgba(67, 229, 168, .65) }
+.btn.glow:hover { box-shadow: 0 0 0 1px rgba(255,255,255,.35) inset, 0 14px 50px -6px rgba(67, 229, 168, .85) }
+.btn.sm { padding: 8px 15px; font-size: 14px; border-radius: 10px }
+.hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 40px; align-items: center; padding-block: 76px 70px }
+.kicker { display: inline-flex; gap: 8px; align-items: center; font-size: 13.5px; font-weight: 700; color: var(--amber); border: 1px solid rgba(255, 182, 87, .3); background: rgba(255, 182, 87, .08); padding: 4px 12px; border-radius: 99px; margin-bottom: 22px }
+h1 { font: 800 clamp(40px, 5.6vw, 72px)/1.0 var(--display); letter-spacing: -.035em; margin: 0 0 22px; text-wrap: balance }
+h1 em { font-style: normal; background: linear-gradient(100deg, #8ff5cf, var(--mint) 35%, #7fb2ff 75%, #c4a8ff); -webkit-background-clip: text; background-clip: text; color: transparent }
+.lead { font-size: 19.5px; color: var(--ink2); margin: 0 0 32px; max-width: 32em }
+.ctas { display: flex; gap: 14px; flex-wrap: wrap; align-items: center }
+.ctas small { color: var(--ink3); font-size: 14px }
+.stage { position: relative; height: 540px; display: grid; place-items: center }
+.stage svg.jar { width: min(300px, 70vw); height: auto; filter: drop-shadow(0 40px 60px rgba(0, 0, 0, .55)); translate: -40px 10px }
+.slipfall { position: absolute; left: 50%; top: 0; width: 220px; margin-left: -150px; pointer-events: none }
+.sf { position: absolute; left: 0; width: 220px; padding: 9px 13px; border-radius: 12px; font-size: 13.5px; color: var(--ink); background: rgba(255, 255, 255, .08);
+  border: 1px solid var(--edge2); backdrop-filter: blur(8px); box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .6); opacity: 0; animation: fall 9s cubic-bezier(.45, .05, .55, .95) infinite }
+.sf b { display: block; font-size: 11px; letter-spacing: .04em; color: var(--ink3); font-weight: 700; margin-top: 3px }
+.sf.ai { border-color: rgba(255, 182, 87, .45); box-shadow: 0 0 24px -4px rgba(255, 182, 87, .45) } .sf.ai b { color: var(--amber) }
+.sf:nth-child(1) { animation-delay: 0s; --x: -40px; --r: -9deg } .sf:nth-child(2) { animation-delay: 3s; --x: 50px; --r: 7deg } .sf:nth-child(3) { animation-delay: 6s; --x: -10px; --r: -3deg }
+@keyframes fall { 0% { opacity: 0; transform: translate(var(--x), -30px) rotate(var(--r)) } 10% { opacity: 1 } 55% { opacity: 1; transform: translate(calc(var(--x) * .3), 210px) rotate(calc(var(--r) * -.6)) }
+  75% { opacity: 0; transform: translate(0, 300px) rotate(0) scale(.6) } 100% { opacity: 0 } }
+.liquid { animation: slosh 6s ease-in-out infinite alternate }
+@keyframes slosh { to { transform: translateY(-6px) } }
+.bubble { animation: rise 5s ease-in infinite; opacity: 0 } .bubble:nth-of-type(2) { animation-delay: 1.7s } .bubble:nth-of-type(3) { animation-delay: 3.1s }
+@keyframes rise { 0% { opacity: 0; transform: translateY(0) } 20% { opacity: .7 } 100% { opacity: 0; transform: translateY(-120px) } }
+.chatcard { position: absolute; right: -36px; bottom: -14px; width: 262px; padding: 14px 15px; border-radius: 16px; background: rgba(10, 20, 30, .55); border: 1px solid var(--edge); backdrop-filter: blur(14px); box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .8); font-size: 14px }
+.chatcard .me { background: rgba(67, 229, 168, .14); border: 1px solid rgba(67, 229, 168, .3); border-radius: 12px 12px 4px 12px; padding: 7px 10px; margin-left: 30px; margin-bottom: 8px }
+.chatcard .bot { background: var(--glass2); border-radius: 12px 12px 12px 4px; padding: 7px 10px; margin-right: 18px }
+.chatcard .bot small { display: block; color: var(--amber); font-size: 11.5px; margin-top: 4px; font-weight: 700 }
+section { padding-block: 80px }
+.eyebrow { font: 700 13px var(--mono); color: var(--mint); letter-spacing: .1em; text-transform: uppercase; margin-bottom: 12px }
+h2 { font: 800 clamp(30px, 3.8vw, 46px)/1.08 var(--display); letter-spacing: -.025em; margin: 0 0 14px; text-wrap: balance }
+.sub { color: var(--ink2); font-size: 18px; margin: 0 0 40px; max-width: 36em }
+.pane { background: linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.03)); border: 1px solid var(--edge); border-radius: 22px; backdrop-filter: blur(14px); box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 30px 60px -40px rgba(0, 0, 0, .9) }
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px }
+.step { padding: 26px; position: relative; overflow: hidden }
+.step .no { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; font: 800 18px var(--display); color: #02130d; background: linear-gradient(135deg, #8ff5cf, var(--mint)); box-shadow: 0 0 30px -4px rgba(67, 229, 168, .7); margin-bottom: 18px }
+.step:nth-child(2) .no { background: linear-gradient(135deg, #b9d4ff, var(--sky)); box-shadow: 0 0 30px -4px rgba(127, 178, 255, .7) }
+.step:nth-child(3) .no { background: linear-gradient(135deg, #ffd9a3, var(--amber)); box-shadow: 0 0 30px -4px rgba(255, 182, 87, .7) }
+.step h3 { font: 700 22px var(--display); margin: 0 0 8px }
+.step p { margin: 0; color: var(--ink2) }
+code { font: 13px var(--mono); background: rgba(255,255,255,.08); border: 1px solid var(--edge); padding: 1px 6px; border-radius: 6px; word-break: break-all }
+.cloud { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 900px; margin: 0 auto }
+.chip { padding: 10px 17px; border-radius: 99px; background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(8px); font-size: 15.5px; animation: bob 6s ease-in-out infinite alternate }
+.chip:nth-child(2n) { animation-delay: -2s } .chip:nth-child(3n) { animation-delay: -4s }
+.chip b { font: 600 12.5px var(--mono); margin-right: 8px; color: var(--c, var(--mint)) }
+.chip.ai { border-color: rgba(255, 182, 87, .4); box-shadow: 0 0 22px -6px rgba(255, 182, 87, .5) }
+@keyframes bob { to { transform: translateY(-6px) } }
+.dev { display: grid; grid-template-columns: 1fr 1.1fr; gap: 30px; align-items: center; padding: 34px }
+.dev ul { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 12px; color: var(--ink2) }
+.dev li::before { content: "✦"; color: var(--mint); margin-right: 10px }
+pre { margin: 0; background: rgba(0, 0, 0, .35); border: 1px solid var(--edge); border-radius: 14px; padding: 18px; overflow: auto; font: 13px/1.7 var(--mono); color: #cfe9df }
+pre .k { color: var(--mint) } pre .s { color: var(--amber) }
+.honest { padding: 24px 28px; display: flex; gap: 18px; align-items: flex-start }
+.honest .ic { font-size: 22px }
+.honest p { margin: 4px 0 0; color: var(--ink2) }
+.end { text-align: center; padding-block: 90px 110px; position: relative }
+.end h2 { font-size: clamp(36px, 5vw, 64px) }
+footer { border-top: 1px solid var(--edge); padding-block: 28px; color: var(--ink3); font-size: 14px }
+footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap } footer a { color: var(--ink2) }
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s, transform .7s }
+.reveal.in { opacity: 1; transform: none }
+@media (max-width: 960px) { .hero, .dev { grid-template-columns: 1fr } .steps { grid-template-columns: 1fr } .stage { height: 460px } .chatcard { right: 0 } .stage svg.jar { translate: 0 0 } .slipfall { margin-left: -110px } nav.top .hide { display: none } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important } .sf { opacity: 1; position: relative; margin-bottom: 8px } .reveal { opacity: 1; transform: none } }
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+<div class="banner">An independent experiment: free while it lasts, no uptime promise, and data may be reset.</div>
+<header><div class="wrap">
+  <a class="logo" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ff5cf"/><stop offset="1" stop-color="#22b582"/></linearGradient></defs><rect x="9" y="2.5" width="14" height="5" rx="2" fill="#ffb657"/><path d="M8 9.5h16a2 2 0 0 1 2 2V25a4.5 4.5 0 0 1-4.5 4.5h-11A4.5 4.5 0 0 1 6 25V11.5a2 2 0 0 1 2-2z" fill="url(#lg)"/><rect x="10" y="15" width="12" height="2.4" rx="1.2" fill="#02130d" opacity=".55"/><rect x="10" y="20" width="8" height="2.4" rx="1.2" fill="#02130d" opacity=".4"/></svg>Memjar</a>
+  <nav class="top"><a class="hide" href="#how">How it works</a><a class="hide" href="/docs/quickstart">Developers</a><a href="/login">Sign in</a><a class="btn glow sm" href="/signup">Start free</a></nav>
+</div></header>
+
+<main>
+<div class="wrap hero">
+  <div>
+    <span class="kicker">✦ A notebook you and your AI share · a memory API for AI agents</span>
+    <h1>Write it down once. <em>You and your AI</em> both remember.</h1>
+    <p class="lead">Memjar keeps the small things that matter: preferences, decisions, deadlines, little facts. Jot them here, and Claude or any AI you connect can read them and add to them. No more repeating yourself in every new chat.</p>
+    <div class="ctas"><a class="btn glow" href="/signup">Start your jar, free</a><a class="btn" href="#how">See how it works</a><small>No card · 20 seconds</small></div>
+  </div>
+  <div class="stage" aria-label="Notes drifting into a glass jar; Claude recalls one in a chat">
+    <div class="slipfall" aria-hidden="true">
+      <div class="sf">Logo review moved to Thursday 3 pm<b>YOU · #work</b></div>
+      <div class="sf ai">Prefers short answers, bullet points<b>✦ CLAUDE · #prefs</b></div>
+      <div class="sf">Vegetarian, no fish<b>YOU · #food</b></div>
+    </div>
+    <svg class="jar" viewBox="0 0 300 380" aria-hidden="true">
+      <defs>
+        <linearGradient id="glass" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".25" stop-color="#fff" stop-opacity=".04"/><stop offset=".8" stop-color="#fff" stop-opacity=".02"/><stop offset="1" stop-color="#fff" stop-opacity=".14"/></linearGradient>
+        <linearGradient id="liq" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#43e5a8" stop-opacity=".75"/><stop offset="1" stop-color="#1b6fd8" stop-opacity=".55"/></linearGradient>
+        <linearGradient id="lid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd29a"/><stop offset="1" stop-color="#e08a22"/></linearGradient>
+        <clipPath id="body"><path d="M60 92h180c14 0 24 10 24 24v200c0 26-20 46-46 46H82c-26 0-46-20-46-46V116c0-14 10-24 24-24z"/></clipPath>
+        <radialGradient id="glow" cx=".5" cy=".75" r=".6"><stop offset="0" stop-color="#43e5a8" stop-opacity=".55"/><stop offset="1" stop-color="#43e5a8" stop-opacity="0"/></radialGradient>
+      </defs>
+      <ellipse cx="150" cy="300" rx="150" ry="70" fill="url(#glow)"/>
+      <g clip-path="url(#body)">
+        <g class="liquid"><path d="M20 230 C 80 214, 140 246, 200 228 S 290 222, 290 222 V 380 H 20 Z" fill="url(#liq)"/></g>
+        <rect x="78" y="262" width="86" height="20" rx="6" fill="#ffffff" opacity=".85" transform="rotate(-12 121 272)"/>
+        <rect x="140" y="292" width="96" height="20" rx="6" fill="#ffb657" opacity=".9" transform="rotate(9 188 302)"/>
+        <rect x="74" y="312" width="80" height="20" rx="6" fill="#b49bff" opacity=".85" transform="rotate(4 114 322)"/>
+        <rect x="150" y="250" width="70" height="18" rx="6" fill="#7fb2ff" opacity=".85" transform="rotate(-5 185 259)"/>
+        <circle class="bubble" cx="110" cy="330" r="4" fill="#d8fff0"/><circle class="bubble" cx="196" cy="340" r="3" fill="#d8fff0"/><circle class="bubble" cx="160" cy="350" r="5" fill="#d8fff0"/>
+      </g>
+      <path d="M60 92h180c14 0 24 10 24 24v200c0 26-20 46-46 46H82c-26 0-46-20-46-46V116c0-14 10-24 24-24z" fill="url(#glass)" stroke="rgba(255,255,255,.35)" stroke-width="2.5"/>
+      <path d="M58 128 C 54 190, 54 260, 62 320" stroke="rgba(255,255,255,.45)" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <rect x="72" y="56" width="156" height="40" rx="12" fill="url(#lid)"/><rect x="72" y="56" width="156" height="12" rx="6" fill="#fff" opacity=".25"/>
+    </svg>
+    <div class="chatcard"><div class="me">Suggest a dinner place for Thursday?</div><div class="bot">Since you're vegetarian (no fish), here are 3 places… and your logo review ends at 4, so 7 pm works.<small>✦ looked this up in your Memjar</small></div></div>
+  </div>
+</div>
+
+<section id="how"><div class="wrap">
+  <div class="eyebrow reveal">How it works</div>
+  <h2 class="reveal">Three steps. The first one is already useful.</h2>
+  <p class="sub reveal">On its own, Memjar is a fast, quiet notebook. Connect your AI and it becomes shared memory.</p>
+  <div class="steps">
+    <div class="pane step reveal"><div class="no">1</div><h3>Jot it down</h3><p>Type a line, add a tag, press <code>⌘ Enter</code>. Search and colored tags bring it back in a second.</p></div>
+    <div class="pane step reveal"><div class="no">2</div><h3>Connect your AI</h3><p>One click makes a key; one command connects Claude Code. Cursor and other MCP apps work the same way; your own agent can use the API.</p></div>
+    <div class="pane step reveal"><div class="no">3</div><h3>Ask later</h3><p>"Remember in Memjar I'm vegetarian." Next week, in a new chat: "Check my Memjar: where should we eat?" It looks it up.</p></div>
+  </div>
+</div></section>
+
+<section><div class="wrap" style="text-align:center">
+  <div class="eyebrow reveal">What goes in the jar</div>
+  <h2 class="reveal">The little facts you'd otherwise retype.</h2>
+  <p class="sub reveal" style="margin-inline:auto">The glowing ones were saved by an AI.</p>
+  <div class="cloud reveal">
+    <span class="chip"><b style="--c:#7fb2ff">#prefs</b>Answer in bullet points</span><span class="chip"><b style="--c:#43e5a8">#food</b>Vegetarian, no fish</span>
+    <span class="chip ai"><b style="--c:#ffb657">✦ #work</b>Atlas ships on the 15th</span><span class="chip"><b style="--c:#b49bff">#code</b>This repo uses pnpm and tabs</span>
+    <span class="chip"><b style="--c:#ff8fb8">#people</b>Sam handles invoices</span><span class="chip ai"><b style="--c:#ffb657">✦ #travel</b>Aisle seat, always</span>
+    <span class="chip"><b style="--c:#5fd0e8">#home</b>Router is in the hall closet</span><span class="chip"><b style="--c:#e0c25a">#family</b>Mom's birthday: March 3</span>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="pane dev reveal">
+    <div><div class="eyebrow">For developers</div><h2 style="font-size:34px">A memory API for AI agents. No vector database.</h2>
+      <ul><li>MCP server at <code>/mcp</code>: remember, recall, forget</li><li>REST API with four calls; every error says how to fix it</li><li>Keyword and tag search: predictable, nothing to tune</li><li>Agents can request their own key; you approve with one click</li></ul>
+      <p style="margin:18px 0 0"><a href="/docs/quickstart">Quickstart</a> · <a href="/docs/api">API</a> · <a href="/agents.md">agents.md</a> · <a href="/llms.txt">llms.txt</a></p></div>
+    <pre><span class="k">claude mcp add</span> --transport http memjar \
+  https://memjar.online/mcp \
+  --header <span class="s">"Authorization: Bearer $MEMJAR_API_KEY"</span>
+
+<span class="k">curl</span> https://memjar.online/v1/memories \
+  -H <span class="s">"Authorization: Bearer $MEMJAR_API_KEY"</span> \
+  -d <span class="s">'{"content": "Prefers short answers", "tags": ["prefs"]}'</span></pre>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <div class="pane honest reveal"><span class="ic">🫙</span><div><b>Plainly, before you sign up</b><p>Memjar is an independent experiment. It costs $0: free, with no paid plan. There's no uptime promise and data may be reset, so don't keep the only copy of anything important here. No email verification or password reset by email yet. Search matches words, not meaning.</p></div></div>
+</div></section>
+
+<div class="end wrap"><h2 class="reveal">Start a jar tonight.</h2><p class="sub reveal" style="margin:0 auto 30px">Free. No card. Your first note takes ten seconds.</p><a class="btn glow reveal" href="/signup">Create your account</a></div>
+</main>
+<footer><div class="wrap"><span>Memjar · an independent experiment</span><span><a href="/docs/quickstart">Quickstart</a> · <a href="/docs/api">API</a> · <a href="/faq">FAQ</a> · <a href="/llms.txt">llms.txt</a></span></div></footer>
+<script>
+(() => {
+  const c = document.getElementById("sky"), x = c.getContext("2d"); let W, H, stars = [];
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function size() { W = c.width = innerWidth * devicePixelRatio; H = c.height = innerHeight * devicePixelRatio; c.style.width = innerWidth + "px"; c.style.height = innerHeight + "px";
+    stars = Array.from({length: Math.round(innerWidth * innerHeight / 9000)}, () => ({x: Math.random() * W, y: Math.random() * H * .8, r: Math.random() * 1.2 + .2, p: Math.random() * 6.28, s: Math.random() * .02 + .005})); }
+  function draw() { x.clearRect(0, 0, W, H); for (const s of stars) { s.p += s.s; x.globalAlpha = .25 + .55 * (0.5 + 0.5 * Math.sin(s.p)); x.fillStyle = "#dff"; x.beginPath(); x.arc(s.x, s.y, s.r * devicePixelRatio, 0, 6.29); x.fill(); } if (!still) requestAnimationFrame(draw); }
+  size(); draw(); addEventListener("resize", size);
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .15});
+  document.querySelectorAll(".reveal").forEach(el => io.observe(el));
+  setTimeout(() => document.querySelectorAll(".reveal").forEach(el => el.classList.add("in")), 1200);
+})();
+</script>
+</body>
+</html>
